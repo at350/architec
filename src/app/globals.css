@@ -223,9 +223,9 @@ body {
   color: var(--text-secondary);
 }
 
-.markdown-report h1,
-.markdown-report h2,
-.markdown-report h3 {
+.markdown-report h3,
+.markdown-report h4,
+.markdown-report h5 {
   margin: 2rem 0 0.6rem;
   color: var(--text-primary);
   font-size: 1.125rem;
