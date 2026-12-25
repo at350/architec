@@ -190,11 +190,13 @@ def run_audit(audit_id: str, visitor: str | None = Depends(get_visitor)) -> dict
         repository.get_building(audit_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if queue.is_running(audit_id):
+
+    def prepare() -> None:
+        count_audit_start(visitor)
+        repository.update_status(audit_id, status="pending", stage="queued", progress=8)
+
+    if not queue.enqueue(audit_id, lambda: pipeline.run(audit_id), prepare):
         return {"audit_id": audit_id, "status": "running"}
-    count_audit_start(visitor)
-    repository.update_status(audit_id, status="pending", stage="queued", progress=8)
-    queue.enqueue(audit_id, lambda: pipeline.run(audit_id))
     return {"audit_id": audit_id, "status": "queued"}
 
 
@@ -220,10 +222,14 @@ def review_readings(audit_id: str, payload: ReviewReadingsRequest, visitor: str 
         repository.get_building(audit_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    count_audit_start(visitor)
-    repository.save_normalized_readings(audit_id, payload.readings)
-    repository.update_status(audit_id, status="pending", stage="queued", progress=12)
-    queue.enqueue(audit_id, lambda: pipeline.rerun_from_review(audit_id))
+
+    def prepare() -> None:
+        count_audit_start(visitor)
+        repository.save_normalized_readings(audit_id, payload.readings)
+        repository.update_status(audit_id, status="pending", stage="queued", progress=12)
+
+    if not queue.enqueue(audit_id, lambda: pipeline.rerun_from_review(audit_id), prepare):
+        raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then send the corrections.")
     return {"audit_id": audit_id, "status": "queued", "review_count": len(payload.readings)}
 
 
