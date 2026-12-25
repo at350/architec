@@ -54,6 +54,8 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
    NEXT_PUBLIC_MAPBOX_TOKEN=your_token
    # Add other keys as needed, such as NOAA_API_TOKEN
+   # On a public site, set its address before the build, for the preview image of shared links:
+   # SITE_URL=https://your-domain
    ```
 
    To keep uploaded bills in Supabase Storage, also set these variables for the backend. Without them, bills stay on the backend's disk.
