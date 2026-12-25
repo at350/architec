@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import date
+from functools import reduce
 from typing import Callable
 
 from .analytics.annual import (
@@ -13,7 +14,8 @@ from .analytics.annual import (
 )
 from .analytics.anomaly import detect_anomalies
 from .analytics.costs import electric_gas_price_ratio, fill_missing_costs, fuel_costs
-from .analytics.emissions import electricity_tons, gas_tons, nearest_grid_region
+from .analytics.emissions import electricity_tons, fuel_tons, nearest_grid_region
+from .analytics.fuels import fuel_mix, is_delivery, spread_deliveries
 from .analytics.peer import PeerClusterService
 from .analytics.prism import (
     KWH_TO_KBTU,
@@ -22,6 +24,7 @@ from .analytics.prism import (
     fit_prism_model,
     fit_prism_series,
 )
+from .analytics.source_energy import source_kbtu
 from .repository import AuditRepository
 from .schemas import (
     AnalysisResults,
@@ -85,13 +88,13 @@ class AuditPipeline:
     def _run(
         self,
         audit_id: str,
-        read_bills: Callable[[str, list[str]], list[NormalizedUtilityReading]],
+        read_bills: Callable[[str, BuildingProfile, list[str]], list[NormalizedUtilityReading]],
         reviewed: bool = False,
     ) -> None:
         building = self.repository.get_building(audit_id)
         warnings: list[str] = []
         try:
-            normalized = read_bills(audit_id, warnings)
+            normalized = read_bills(audit_id, building, warnings)
             self.repository.save_normalized_readings(audit_id, normalized)
 
             self.repository.update_status(audit_id, status="running", stage="weather", progress=40, warnings=warnings)
@@ -117,7 +120,13 @@ class AuditPipeline:
                     "The comparison data has no apartment buildings. The rank compares this building with "
                     "commercial buildings of all types, so it is only an approximate value."
                 )
-            peer = self.peer_service.assign(building, self._compute_site_eui(annual, building), self.weather_service.derive_climate_zone(building))
+            mix = fuel_mix(normalized)
+            peer = self.peer_service.assign(
+                building,
+                self._compute_site_eui(annual, building),
+                self.weather_service.derive_climate_zone(building),
+                source_eui=sum(source_kbtu(row.kwh, row.therms, mix) for row in annual) / max(building.squareFeet, 1),
+            )
             analysis = self._build_analysis(building, normalized, annual, weather, prism, anomalies, peer, anomaly_months)
             self.repository.save_peer_assignment(audit_id, peer)
             self.repository.save_analysis(audit_id, analysis)
@@ -185,7 +194,9 @@ class AuditPipeline:
             self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
 
-    def _read_documents(self, audit_id: str, warnings: list[str]) -> list[NormalizedUtilityReading]:
+    def _read_documents(
+        self, audit_id: str, building: BuildingProfile, warnings: list[str]
+    ) -> list[NormalizedUtilityReading]:
         self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
         documents = self.repository.list_documents(audit_id)
         if not documents:
@@ -194,7 +205,7 @@ class AuditPipeline:
         self.repository.save_raw_readings(audit_id, raw_readings)
 
         self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
-        normalized = self._normalize_readings(raw_readings, warnings)
+        normalized = self._normalize_readings(raw_readings, building, warnings)
         if not normalized:
             if any(self._is_image_document(document) for document in documents):
                 raise AuditInputError(
@@ -203,11 +214,13 @@ class AuditPipeline:
                 )
             raise AuditInputError(
                 "The audit found no energy data in your files. "
-                "Make sure that they are electricity or gas bills, and use PDF bills from the website of your utility company."
+                "Make sure that they are electricity or fuel bills, and use PDF bills from the website of your utility company."
             )
         return normalized
 
-    def _read_corrected_readings(self, audit_id: str, warnings: list[str]) -> list[NormalizedUtilityReading]:
+    def _read_corrected_readings(
+        self, audit_id: str, building: BuildingProfile, warnings: list[str]
+    ) -> list[NormalizedUtilityReading]:
         self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
         readings = self.repository.list_normalized_readings(audit_id)
         invalid = [reading.month for reading in readings if not _is_valid_month(reading.month)]
@@ -219,11 +232,11 @@ class AuditPipeline:
             if reading.kwh > 0 or reading.therms > 0
         ]
         if not readings:
-            raise AuditInputError("Enter the electricity or gas use for a minimum of one month.")
+            raise AuditInputError("Enter the electricity or fuel use for a minimum of one month.")
         by_month: dict[str, list[NormalizedUtilityReading]] = {}
         for reading in fill_missing_costs(readings, warnings):
             by_month.setdefault(reading.month, []).append(reading)
-        normalized = [self._merge_month(by_month[month]) for month in sorted(by_month)]
+        normalized = self._combine_months(by_month, building, warnings)
         self._add_coverage_warnings(normalized, warnings)
         return normalized
 
@@ -244,7 +257,9 @@ class AuditPipeline:
         filename = document.filename.lower()
         return mime_type.startswith("image/") or filename.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif"))
 
-    def _normalize_readings(self, readings: list[OCRReading], warnings: list[str]) -> list[NormalizedUtilityReading]:
+    def _normalize_readings(
+        self, readings: list[OCRReading], building: BuildingProfile, warnings: list[str]
+    ) -> list[NormalizedUtilityReading]:
         by_month: dict[str, list[NormalizedUtilityReading]] = {}
         without_energy = [reading.month for reading in readings if reading.kwh <= 0 and reading.therms <= 0]
         readings = [reading for reading in readings if reading.kwh > 0 or reading.therms > 0]
@@ -261,42 +276,51 @@ class AuditPipeline:
                     cost=max(0, round(reading.cost, 2)),
                     electric_cost=reading.electric_cost,
                     gas_cost=reading.gas_cost,
+                    other_fuels=reading.other_fuels,
                     confidence=reading.confidence,
                     warnings=list(reading.extraction_notes),
                     source_document_ids=[reading.source_document_id],
                 )
             )
-        normalized = [self._merge_month(by_month[month]) for month in sorted(by_month)]
+        normalized = self._combine_months(by_month, building, warnings)
         if normalized:
             self._add_coverage_warnings(normalized, warnings)
         return normalized
 
+    def _combine_months(
+        self, by_month: dict[str, list[NormalizedUtilityReading]], building: BuildingProfile, warnings: list[str]
+    ) -> list[NormalizedUtilityReading]:
+        """Return one reading for each month, with the fuel deliveries divided between the months."""
+        deliveries = [entry for entries in by_month.values() for entry in entries if is_delivery(entry)]
+        metered = {
+            month: self._merge_month([entry for entry in entries if not is_delivery(entry)])
+            for month, entries in by_month.items()
+            if any(not is_delivery(entry) for entry in entries)
+        }
+        if deliveries:
+            warnings.append(
+                "Fuel oil and propane bills show deliveries, not the use in each month. The audit divides the deliveries "
+                "between the months with the usual local weather, so the heating results are less accurate."
+            )
+            for part in spread_deliveries(deliveries, sorted(metered), building.lat, building.lng):
+                metered[part.month] = _add_readings(metered[part.month], part) if part.month in metered else part
+        return [metered[month] for month in sorted(metered)]
+
     def _merge_month(self, entries: list[NormalizedUtilityReading]) -> NormalizedUtilityReading:
-        """Combine separate electric and gas bills. For duplicate bills, keep the highest confidence."""
+        """Combine separate electric, gas and steam bills. For duplicate bills, keep the highest confidence."""
 
         def best(candidates: list[NormalizedUtilityReading]) -> NormalizedUtilityReading | None:
             # On equal confidence, the last one wins.
             return max(reversed(candidates), key=lambda entry: entry.confidence, default=None)
 
+        other_fuel = best([entry for entry in entries if entry.kwh <= 0 and entry.other_fuels])
+        entries = [entry for entry in entries if entry.kwh > 0 or not entry.other_fuels]
         combined = best([entry for entry in entries if entry.kwh > 0 and entry.therms > 0])
-        if combined is not None:
-            return combined
         electric = best([entry for entry in entries if entry.kwh > 0])
         gas = best([entry for entry in entries if entry.therms > 0])
-        if electric is None or gas is None:
-            return electric or gas or best(entries)
-        return NormalizedUtilityReading(
-            month=electric.month,
-            kwh=electric.kwh,
-            therms=gas.therms,
-            peak_kw=electric.peak_kw,
-            cost=round(electric.cost + gas.cost, 2),
-            electric_cost=fuel_costs(electric)[0],
-            gas_cost=fuel_costs(gas)[1],
-            confidence=min(electric.confidence, gas.confidence),
-            warnings=list(dict.fromkeys(electric.warnings + gas.warnings)),
-            source_document_ids=list(dict.fromkeys(electric.source_document_ids + gas.source_document_ids)),
-        )
+        parts = [combined, other_fuel] if combined is not None else [electric, gas, other_fuel]
+        found = [part for part in parts if part is not None]
+        return reduce(_add_readings, found) if found else best(entries)
 
     def _add_coverage_warnings(self, readings: list[NormalizedUtilityReading], warnings: list[str]) -> None:
         missing = missing_calendar_months(reading.month for reading in readings)
@@ -306,9 +330,10 @@ class AuditPipeline:
             if billed < MIN_MONTHS_FOR_WEATHER_MODEL:
                 message += " With so few months, the results are not reliable. Upload more bills."
             warnings.append(message)
+        gas = "fuel" if any(reading.other_fuels for reading in readings) else "gas"
         for fuel, months in (
             ("electricity", [reading.month for reading in readings if reading.kwh <= 0]),
-            ("gas", [reading.month for reading in readings if reading.therms <= 0]),
+            (gas, [reading.month for reading in readings if reading.therms <= 0]),
         ):
             if months and len(months) < len(readings):
                 warnings.append(f"The bills show no {fuel} use for {', '.join(months)}. Make sure that no bill is missing.")
@@ -400,6 +425,7 @@ class AuditPipeline:
         cooling_percent = (cooling_total / max(modeled_energy, 1)) * 100
         load_factor = self._load_factor(readings)
         site_eui = total_energy / max(building.squareFeet, 1)
+        mix = fuel_mix(readings)
         grid_region = nearest_grid_region(building.lat, building.lng)
         excess_cost = max(0.0, (site_eui - peer.median_eui) * building.squareFeet * (total_cost / max(total_energy, 1)))
         annual_savings = min(total_cost * 0.30, excess_cost * 0.40)
@@ -427,10 +453,11 @@ class AuditPipeline:
             clusterLabel=peer.archetype_label,
             climateZone=peer.climate_zone,
             electricityEmissionsTons=round(electricity_tons(total_electricity, grid_region), 1),
-            gasEmissionsTons=round(gas_tons(total_gas), 1),
+            gasEmissionsTons=round(fuel_tons(total_gas, mix), 1),
             gridRegion=grid_region,
             anomalyCount=sum(1 for row in monthly_breakdown if row.isAnomaly),
             prism=prism,
+            fuelMix={fuel: round(part, 3) for fuel, part in mix.items()} if set(mix) != {"gas"} else None,
             electricGasPriceRatio=round(electric_gas_price_ratio(readings), 3),
         )
 
@@ -468,3 +495,29 @@ class AuditPipeline:
             return 0.0, 0.0
         scale = actual_total / modeled_total
         return baseload * scale, heating * scale
+
+
+def _add_readings(first: NormalizedUtilityReading, second: NormalizedUtilityReading) -> NormalizedUtilityReading:
+    """Add the bills of two different fuels for the same month."""
+
+    def add_costs(index: int, has_energy: Callable[[NormalizedUtilityReading], bool]) -> float | None:
+        costs = [fuel_costs(reading)[index] for reading in (first, second) if has_energy(reading)]
+        return None if not costs or None in costs else round(sum(costs), 2)
+
+    return first.model_copy(
+        update={
+            "kwh": round(first.kwh + second.kwh, 2),
+            "therms": round(first.therms + second.therms, 2),
+            "other_fuels": {
+                fuel: round(first.other_fuels.get(fuel, 0) + second.other_fuels.get(fuel, 0), 2)
+                for fuel in first.other_fuels | second.other_fuels
+            },
+            "peak_kw": first.peak_kw if first.peak_kw is not None else second.peak_kw,
+            "cost": round(first.cost + second.cost, 2),
+            "electric_cost": add_costs(0, lambda reading: reading.kwh > 0),
+            "gas_cost": add_costs(1, lambda reading: reading.therms > 0),
+            "confidence": min(first.confidence, second.confidence),
+            "warnings": list(dict.fromkeys(first.warnings + second.warnings)),
+            "source_document_ids": list(dict.fromkeys(first.source_document_ids + second.source_document_ids)),
+        }
+    )
