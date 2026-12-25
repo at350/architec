@@ -50,13 +50,11 @@ class Settings:
     database_path: Path = DATA_DIR / "auditai.db"
     upload_dir: Path = UPLOAD_DIR
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     noaa_api_token: str = os.getenv("NOAA_API_TOKEN", "")
     solar_api_key: str = os.getenv("GOOGLE_SOLAR_API_KEY", "")
     supabase_url: str = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     supabase_storage_bucket: str = os.getenv("SUPABASE_STORAGE_BUCKET", "audit-documents")
-    default_reasoning_provider: str = os.getenv("AUDITAI_REASONING_PROVIDER", "gemini")
     ocr_model: str = os.getenv("AUDITAI_OCR_MODEL", "gemini-flash-latest")
     reasoning_model: str = os.getenv("AUDITAI_REASONING_MODEL", "gemini-pro-latest")
     max_workers: int = int(os.getenv("AUDITAI_MAX_WORKERS", "2"))

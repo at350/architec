@@ -44,16 +44,6 @@ class AuditRepository:
         self.upload_dir.mkdir(parents=True, exist_ok=True)
         self.storage_service = storage_service
 
-    def _insert_many_json(self, table: str, key_name: str, audit_id: str, rows: list[dict[str, Any]], created_at: str) -> None:
-        self.conn.execute(f"DELETE FROM {table} WHERE audit_id = ?", (audit_id,))
-        for row in rows:
-            row_id = row.get(key_name) or str(uuid.uuid4())
-            self.conn.execute(
-                f"INSERT INTO {table} ({key_name}, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
-                (row_id, audit_id, json.dumps(row), created_at),
-            )
-        self.conn.commit()
-
     def create_audit(self, building: BuildingProfile) -> tuple[str, datetime, str]:
         audit_id = str(uuid.uuid4())
         building_id = str(uuid.uuid4())
@@ -81,39 +71,6 @@ class AuditRepository:
         if row is None or not row["access_token_hash"]:
             return False
         return hmac.compare_digest(row["access_token_hash"], hash_access_token(token))
-
-    def save_document(self, audit_id: str, filename: str, mime_type: str, source_path: Path) -> UploadedDocument:
-        document_id = str(uuid.uuid4())
-        created_at = datetime.now(UTC)
-        stored = self.storage_service.store_bytes(
-            audit_id=audit_id,
-            document_id=document_id,
-            filename=filename,
-            mime_type=mime_type,
-            content=source_path.read_bytes(),
-        )
-        payload = {
-            "document_id": document_id,
-            "audit_id": audit_id,
-            "filename": filename,
-            "mime_type": mime_type,
-            "storage_path": str(stored.local_path),
-            "storage_provider": stored.storage_provider,
-            "storage_bucket": stored.storage_bucket,
-            "storage_object_path": stored.storage_object_path,
-            "upload_warnings": stored.warnings,
-            "created_at": created_at.isoformat(),
-        }
-        self.conn.execute(
-            """
-            INSERT INTO uploaded_document (
-              document_id, audit_id, filename, mime_type, storage_path, payload_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (document_id, audit_id, filename, mime_type, str(stored.local_path), json.dumps(payload), created_at.isoformat()),
-        )
-        self.conn.commit()
-        return UploadedDocument.model_validate(payload)
 
     def save_uploaded_bytes(self, audit_id: str, filename: str, mime_type: str, content: bytes) -> UploadedDocument:
         document_id = str(uuid.uuid4())
