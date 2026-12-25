@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
-import { GlassCard } from "@/components/ui/GlassCard";
 import { useAudit } from "@/context/AuditContext";
 import { loadSavedAudit } from "@/lib/saved-audit";
 
@@ -44,14 +43,15 @@ export function SavedAuditGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-6 pb-16 pt-32">
-      <GlassCard strong className="w-full max-w-lg rounded-[2rem] p-8 text-center" role="status">
+    <main className="mx-auto max-w-2xl px-5 py-16 sm:px-8 lg:py-24">
+      <div role="status">
         {failed ? (
           <>
-            <p className="text-[var(--text-secondary)]">We could not open your audit. Your results are not lost.</p>
+            <h1 className="title">Your audit did not open</h1>
+            <p className="mt-4 text-lg text-body">Your results are not lost. The connection did not work.</p>
             <button
               type="button"
-              className="btn-primary mt-6"
+              className="btn-primary mt-8"
               onClick={() => {
                 setFailed(false);
                 setAttempt((count) => count + 1);
@@ -61,9 +61,9 @@ export function SavedAuditGate({ children }: { children: ReactNode }) {
             </button>
           </>
         ) : (
-          <p className="text-[var(--text-secondary)]">Opening your audit…</p>
+          <p className="text-lg text-body">Opening your audit</p>
         )}
-      </GlassCard>
-    </div>
+      </div>
+    </main>
   );
 }
