@@ -93,3 +93,17 @@ create table if not exists audit_report (
   payload jsonb not null,
   created_at timestamptz not null default now()
 );
+
+-- Customer data. With row level security on and no policies, the public API keys
+-- cannot read or change these tables. Only the service role key can.
+alter table building_profile enable row level security;
+alter table audit_run enable row level security;
+alter table uploaded_document enable row level security;
+alter table utility_reading_raw enable row level security;
+alter table utility_reading_normalized enable row level security;
+alter table weather_monthly_features enable row level security;
+alter table peer_cluster_assignment enable row level security;
+alter table diagnostic_hypothesis enable row level security;
+alter table ecm_recommendation enable row level security;
+alter table financial_projection enable row level security;
+alter table audit_report enable row level security;
