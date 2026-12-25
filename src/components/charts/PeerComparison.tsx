@@ -18,12 +18,15 @@ export function PeerComparison({ siteEUI, median, topQuartile }: Props) {
     <figure>
       <dl className="space-y-5">
         {rows.map((row) => (
-          <div key={row.label}>
-            <div className="flex items-baseline justify-between gap-4">
-              <dt className="text-body">{row.label}</dt>
-              <dd className="tabular font-semibold">{row.value.toFixed(0)}</dd>
-            </div>
-            <div className="mt-1.5 h-3 rounded-r-[3px]" style={{ width: `${(row.value / max) * 100}%`, background: row.color }} />
+          <div key={row.label} className="grid grid-cols-[1fr_auto] items-baseline gap-x-4">
+            <dt className="text-body">{row.label}</dt>
+            <dd className="contents">
+              <span className="tabular font-semibold">{row.value.toFixed(0)}</span>
+              <span
+                className="col-span-2 mt-1.5 block h-3 rounded-r-[3px]"
+                style={{ width: `${(row.value / max) * 100}%`, background: row.color }}
+              />
+            </dd>
           </div>
         ))}
       </dl>
