@@ -1969,7 +1969,7 @@ export default function BuildingMapScene({
   }, [rebuildScene]);
 
   return (
-    <div className="relative h-[720px]">
+    <div className="relative h-full">
       <Map
         ref={mapRef}
         initialViewState={{
@@ -2033,9 +2033,8 @@ export default function BuildingMapScene({
       </Map>
       {mapFailed && !mapReady && <MapUnavailable />}
 
-      <div className="pointer-events-none absolute inset-0 rounded-[16px] border border-[rgba(255,255,255,0.08)] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" />
-      <div className="pointer-events-none absolute left-4 top-4 rounded-full border border-[rgba(8,145,178,0.55)] bg-[rgba(8,145,178,0.85)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white shadow-md">
-        {overlay === "both" ? "Solar + Thermal" : overlay === "solar" ? "Solar Roof Flux" : "Thermal Envelope"}
+      <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-ink px-3 py-2 text-sm text-white">
+        {overlay === "both" ? "Sunlight and heat loss" : overlay === "solar" ? "Sunlight on the roof" : "Heat loss through the walls"}
       </div>
     </div>
   );
