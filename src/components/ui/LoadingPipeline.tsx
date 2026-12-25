@@ -1,6 +1,4 @@
-"use client";
-
-import { CheckCircle2, Circle, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 
 interface LoadingPipelineProps {
   stages: string[];
@@ -9,38 +7,45 @@ interface LoadingPipelineProps {
 
 export function LoadingPipeline({ stages, activeStageIdx }: LoadingPipelineProps) {
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col gap-3">
-      {stages.map((stage, index) => {
-        const isCompleted = index < activeStageIdx;
-        const isActive = index === activeStageIdx;
-        const isPending = index > activeStageIdx;
+    <div>
+      <div
+        className="h-2 overflow-hidden rounded-full bg-line"
+        role="progressbar"
+        aria-label="Audit progress"
+        aria-valuemin={0}
+        aria-valuemax={stages.length}
+        aria-valuenow={activeStageIdx}
+        aria-valuetext={stages[activeStageIdx]}
+      >
+        <div
+          className="h-full rounded-full bg-heat transition-[width] duration-500"
+          style={{ width: `${((activeStageIdx + 0.5) / stages.length) * 100}%` }}
+        />
+      </div>
 
-        return (
-          <div
-            key={stage}
-            className={[
-              "flex items-center gap-3 rounded-full border px-4 py-3 transition-opacity",
-              isPending ? "border-white/40 bg-white/14 opacity-55" : "border-white/70 bg-white/24 opacity-100",
-            ].join(" ")}
-          >
-            <div className="flex w-6 flex-shrink-0 justify-center">
-              {isCompleted && <CheckCircle2 className="h-5 w-5 text-success" />}
-              {isActive && <Loader2 className="h-5 w-5 animate-spin text-mid-navy" />}
-              {isPending && <Circle className="h-5 w-5 text-[var(--text-muted)]" />}
-            </div>
-            <span
-              className={[
-                "text-sm font-medium",
-                isActive ? "animate-pulse-glow text-navy" : "",
-                isCompleted ? "text-navy" : "",
-                isPending ? "text-[var(--text-muted)]" : "",
-              ].join(" ")}
+      <ol className="mt-8 space-y-4">
+        {stages.map((stage, index) => {
+          const isDone = index < activeStageIdx;
+          const isActive = index === activeStageIdx;
+          return (
+            <li
+              key={stage}
+              aria-current={isActive ? "step" : undefined}
+              className={`flex items-center gap-3 ${isActive ? "font-semibold" : isDone ? "text-body" : "text-muted"}`}
             >
+              <span className="flex h-5 w-5 items-center justify-center" aria-hidden>
+                {isDone ? (
+                  <Check className="h-5 w-5" />
+                ) : (
+                  <span className={`h-2.5 w-2.5 rounded-full ${isActive ? "bg-heat" : "border border-muted"}`} />
+                )}
+              </span>
               {stage}
-            </span>
-          </div>
-        );
-      })}
+              {isDone && <span className="sr-only">(done)</span>}
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
