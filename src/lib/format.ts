@@ -11,14 +11,18 @@ export function formatMoney(value: number) {
 }
 
 /** One sentence, or null for audits from before the emissions calculation. */
-export function formatEmissions(electricityTons: number | null | undefined, gasTons: number | null | undefined) {
+export function formatEmissions(
+  electricityTons: number | null | undefined,
+  gasTons: number | null | undefined,
+  fuelName = "gas",
+) {
   const total = (electricityTons ?? 0) + (gasTons ?? 0);
   if (electricityTons == null || gasTons == null || total <= 0) {
     return null;
   }
   const amount = total < 10 ? total.toFixed(1) : Math.round(total).toLocaleString("en-US");
   const electricShare = Math.round((electricityTons / total) * 100);
-  return `The energy use causes about ${amount} metric tons of CO₂ each year: ${electricShare}% from electricity and ${100 - electricShare}% from gas.`;
+  return `The energy use causes about ${amount} metric tons of CO₂ each year: ${electricShare}% from electricity and ${100 - electricShare}% from ${fuelName}.`;
 }
 
 /** How well the weather explains the bills. Months in `unusual` are not part of the weather model. */
@@ -35,6 +39,21 @@ export function describeWeatherFit(difference: number | null | undefined, unusua
   return difference > 0.25
     ? `${months}${subject} weather model is typically ${percent}% different from the bills, so the heating and cooling results are less accurate.`
     : `${months}${subject} weather model agrees with the bills. The typical difference is ${percent}%.`;
+}
+
+/** Compares source energy, or returns null for audits from before this comparison. */
+export function describeSourceEnergy(sourceEUI: number | null | undefined, median: number | null | undefined) {
+  if (!sourceEUI || !median) {
+    return null;
+  }
+  const difference = Math.round((sourceEUI / median - 1) * 100);
+  const result =
+    Math.abs(difference) < 5
+      ? "about the same energy as"
+      : difference >= 100
+        ? `${(sourceEUI / median).toFixed(1)} times the energy of`
+        : `${Math.abs(difference)}% ${difference > 0 ? "more" : "less"} energy than`;
+  return `With the losses at power plants included, this building uses ${result} a typical similar building.`;
 }
 
 /** 1st, 2nd, 3rd, 11th. */
