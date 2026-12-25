@@ -10,6 +10,17 @@ export function formatMoney(value: number) {
   return `${rounded < 0 ? "-" : ""}$${Math.abs(rounded).toLocaleString("en-US")}`;
 }
 
+/** One sentence, or null for audits from before the emissions calculation. */
+export function formatEmissions(electricityTons: number | null | undefined, gasTons: number | null | undefined) {
+  const total = (electricityTons ?? 0) + (gasTons ?? 0);
+  if (electricityTons == null || gasTons == null || total <= 0) {
+    return null;
+  }
+  const amount = total < 10 ? total.toFixed(1) : Math.round(total).toLocaleString("en-US");
+  const electricShare = Math.round((electricityTons / total) * 100);
+  return `The energy use causes about ${amount} metric tons of CO₂ each year: ${electricShare}% from electricity and ${100 - electricShare}% from gas.`;
+}
+
 /** 1st, 2nd, 3rd, 11th. */
 export function formatOrdinal(value: number) {
   const rounded = Math.round(value);

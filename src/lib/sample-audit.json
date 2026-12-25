@@ -251,6 +251,9 @@
   "peerPercentile": 1.1,
   "clusterLabel": "Education, Cool, East North Central",
   "climateZone": "5A",
+  "electricityEmissionsTons": 7230.0,
+  "gasEmissionsTons": 6159.2,
+  "gridRegion": "RFCW",
   "anomalyCount": 2,
   "prism": {
    "base_temperature_f": 66.0,
