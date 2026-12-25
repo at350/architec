@@ -9,7 +9,7 @@ from .prism import KWH_TO_KBTU, THERMS_TO_KBTU, fit_prism_series, prism_degree_d
 
 # With fewer billed months than this, the weather model has too few points to estimate other months.
 MIN_MONTHS_FOR_WEATHER_MODEL = 6
-# Electricity costs about four times as much as gas for the same energy.
+# Electricity costs about four times as much as gas for the same energy. Used when the bills do not show it.
 ELECTRIC_COST_WEIGHT = 4.0
 
 
@@ -42,6 +42,7 @@ def build_annual_months(
     readings: list[NormalizedUtilityReading],
     weather: list[WeatherMonthFeature],
     excluded_months: set[str],
+    price_ratio: float = ELECTRIC_COST_WEIGHT,
 ) -> list[AnnualMonth]:
     """Convert the bills to a year of 12 calendar months.
 
@@ -71,14 +72,13 @@ def build_annual_months(
         therms = _estimate_fuel(
             [(row.month, row.therms * THERMS_TO_KBTU) for row in annual], weather_by_month, missing, excluded_months
         )
-        weighted_energy = sum(cost_weight(row.kwh, row.therms) for row in annual)
+        weighted_energy = sum(cost_weight(row.kwh, row.therms, price_ratio) for row in annual)
         rate = sum(row.cost for row in annual) / weighted_energy if weighted_energy > 0 else 0.0
         for month in missing:
             month_kwh = kwh[month] / KWH_TO_KBTU
             month_therms = therms[month] / THERMS_TO_KBTU
-            annual.append(
-                AnnualMonth(month, month_kwh, month_therms, cost_weight(month_kwh, month_therms) * rate, estimated=True)
-            )
+            month_cost = cost_weight(month_kwh, month_therms, price_ratio) * rate
+            annual.append(AnnualMonth(month, month_kwh, month_therms, month_cost, estimated=True))
     return sorted(annual, key=lambda row: row.month)
 
 
@@ -106,5 +106,5 @@ def _predict(fit: PrismFit, feature: WeatherMonthFeature) -> float:
     )
 
 
-def cost_weight(kwh: float, therms: float) -> float:
-    return kwh * KWH_TO_KBTU * ELECTRIC_COST_WEIGHT + therms * THERMS_TO_KBTU
+def cost_weight(kwh: float, therms: float, price_ratio: float = ELECTRIC_COST_WEIGHT) -> float:
+    return kwh * KWH_TO_KBTU * price_ratio + therms * THERMS_TO_KBTU
