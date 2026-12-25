@@ -1,12 +1,12 @@
 "use client";
 
-import mapboxgl from "mapbox-gl";
+import { MercatorCoordinate, type CustomLayerInterface, type Map as MapLibreMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Map, { Layer, Marker, type MapRef } from "react-map-gl/mapbox";
+import Map, { Layer, Marker, type MapRef } from "@vis.gl/react-maplibre";
 import * as THREE from "three";
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from "three-mesh-bvh";
 
-import "mapbox-gl/dist/mapbox-gl.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 
 import type {
   GeoBounds,
@@ -18,6 +18,8 @@ import type {
   VisualizationScenario,
 } from "@/lib/visualization";
 import { applyScenarioToThermal } from "@/lib/visualization";
+import { MAP_STYLE_DARK, takeOverBuildings } from "@/lib/map-config";
+import { MapUnavailable } from "@/components/visualization/MapUnavailable";
 
 (THREE.BufferGeometry.prototype as THREE.BufferGeometry & {
   computeBoundsTree: typeof computeBoundsTree;
@@ -28,8 +30,6 @@ import { applyScenarioToThermal } from "@/lib/visualization";
   disposeBoundsTree: typeof disposeBoundsTree;
 }).disposeBoundsTree = disposeBoundsTree;
 (THREE.Mesh.prototype as THREE.Mesh & { raycast: typeof acceleratedRaycast }).raycast = acceleratedRaycast;
-
-const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
 type HoverPayload = {
   title: string;
@@ -69,7 +69,7 @@ type ExteriorEdge = {
 };
 
 type LayerState = {
-  map: mapboxgl.Map | null;
+  map: MapLibreMap | null;
   scene: THREE.Scene | null;
   camera: THREE.PerspectiveCamera | null;
   renderer: THREE.WebGLRenderer | null;
@@ -78,7 +78,7 @@ type LayerState = {
   wallMeshes: THREE.Mesh[];
   particleSystem: THREE.Object3D | null;
   hoverables: THREE.Object3D[];
-  anchor: mapboxgl.MercatorCoordinate | null;
+  anchor: MercatorCoordinate | null;
   meterScale: number;
   roofSolarTexture: THREE.DataTexture | null;
   roofObservedTexture: THREE.DataTexture | null;
@@ -183,10 +183,10 @@ function featureCoordinatesToLocal(
   centerLng: number,
   centerLat: number,
 ) {
-  const center = mapboxgl.MercatorCoordinate.fromLngLat([centerLng, centerLat], 0);
+  const center = MercatorCoordinate.fromLngLat([centerLng, centerLat], 0);
   const scale = center.meterInMercatorCoordinateUnits();
   return coordinates.map(([lng, lat]) => {
-    const merc = mapboxgl.MercatorCoordinate.fromLngLat([lng, lat], 0);
+    const merc = MercatorCoordinate.fromLngLat([lng, lat], 0);
     return {
       x: (merc.x - center.x) / scale,
       z: -(merc.y - center.y) / scale,
@@ -307,7 +307,7 @@ function localRingsNear(a: LocalPoint[], b: LocalPoint[], thresholdMeters = 14) 
 }
 
 function resolveFootprints(
-  map: mapboxgl.Map,
+  map: MapLibreMap,
   data: VisualizationSceneResponse,
 ): { parts: BuildingPart[]; bounds: { minX: number; maxX: number; minZ: number; maxZ: number } } | null {
   try {
@@ -319,8 +319,8 @@ function resolveFootprints(
 
     const allRings: Array<{ ring: [number, number][]; height: number }> = [];
     rendered.forEach((f) => {
-      const parsedHeight = Number(f.properties?.height ?? NaN);
-      const parsedBase = Number(f.properties?.min_height ?? 0);
+      const parsedHeight = Number(f.properties?.render_height ?? NaN);
+      const parsedBase = Number(f.properties?.render_min_height ?? 0);
       const h = Number.isFinite(parsedHeight)
         ? Math.max(0, parsedHeight - parsedBase)
         : data.building.inferredHeightMeters;
@@ -485,16 +485,16 @@ function pointInLocalRing(point: LocalPoint, ring: LocalPoint[]) {
 }
 
 function createLocalProjector(centerLng: number, centerLat: number) {
-  const center = mapboxgl.MercatorCoordinate.fromLngLat([centerLng, centerLat], 0);
+  const center = MercatorCoordinate.fromLngLat([centerLng, centerLat], 0);
   const scale = center.meterInMercatorCoordinateUnits();
   const toLngLat = (point: LocalPoint) =>
-    new mapboxgl.MercatorCoordinate(
+    new MercatorCoordinate(
       center.x + point.x * scale,
       center.y - point.z * scale,
       0,
     ).toLngLat();
   const toLocal = (lng: number, lat: number): LocalPoint => {
-    const merc = mapboxgl.MercatorCoordinate.fromLngLat([lng, lat], 0);
+    const merc = MercatorCoordinate.fromLngLat([lng, lat], 0);
     return {
       x: (merc.x - center.x) / scale,
       z: -(merc.y - center.y) / scale,
@@ -1696,7 +1696,7 @@ function disposeVisualizationObject(object: THREE.Object3D) {
   });
 }
 
-export default function MapboxThreeScene({
+export default function BuildingMapScene({
   data,
   scenario,
   overlay,
@@ -1712,6 +1712,8 @@ export default function MapboxThreeScene({
   const mouseRef = useRef(new THREE.Vector2(0, 0));
   const hoverDirtyRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
+  const [buildingSource, setBuildingSource] = useState<string | null>(null);
 
   const thermalSurfaces = useMemo(
     () => applyScenarioToThermal(data.thermal, scenario, month || 7),
@@ -1795,7 +1797,7 @@ export default function MapboxThreeScene({
     layerState.roofConfidenceTexture = roofConfidenceTexture;
     layerState.roofThermalTexture = roofThermalTexture;
 
-    // Mapbox handles the 3D building body via fill-extrusion.
+    // The map handles the 3D building body via fill-extrusion.
     // Three.js only adds overlay layers: roof heatmap, wall thermal, particles.
 
     // --- Roof overlay (solar + thermal heatmap) ---
@@ -1852,7 +1854,7 @@ export default function MapboxThreeScene({
       return;
     }
 
-    const customLayer: mapboxgl.CustomLayerInterface = {
+    const customLayer: CustomLayerInterface = {
       id: "audit-thermal-visualization",
       type: "custom",
       renderingMode: "3d",
@@ -1869,7 +1871,7 @@ export default function MapboxThreeScene({
         layerState.renderer.autoClear = false;
         layerState.renderer.outputColorSpace = THREE.SRGBColorSpace;
         layerState.raycaster = new THREE.Raycaster();
-        layerState.anchor = mapboxgl.MercatorCoordinate.fromLngLat([data.building.lng, data.building.lat], 0);
+        layerState.anchor = MercatorCoordinate.fromLngLat([data.building.lng, data.building.lat], 0);
         layerState.meterScale = layerState.anchor.meterInMercatorCoordinateUnits();
 
         const ambient = new THREE.AmbientLight(0xc8e6ff, 1.1);
@@ -1881,13 +1883,13 @@ export default function MapboxThreeScene({
         // will also rebuild via useEffect / idle
         activeMap.once("idle", () => rebuildScene());
       },
-      render(_gl, matrix) {
+      render(_gl, { defaultProjectionData }) {
         const layerState = layerStateRef.current;
         if (!layerState.scene || !layerState.camera || !layerState.renderer || !layerState.anchor) {
           return;
         }
 
-        const mapMatrix = new THREE.Matrix4().fromArray(matrix as number[]);
+        const mapMatrix = new THREE.Matrix4().fromArray(Array.from(defaultProjectionData.mainMatrix));
         const rotationX = new THREE.Matrix4().makeRotationX(Math.PI / 2);
         const transform = new THREE.Matrix4()
           .makeTranslation(layerState.anchor.x, layerState.anchor.y, layerState.anchor.z)
@@ -1967,10 +1969,9 @@ export default function MapboxThreeScene({
   }, [rebuildScene]);
 
   return (
-    <div className="relative h-[720px]">
+    <div className="relative h-full">
       <Map
         ref={mapRef}
-        mapboxAccessToken={MAPBOX_TOKEN}
         initialViewState={{
           longitude: data.building.lng,
           latitude: data.building.lat,
@@ -1978,8 +1979,18 @@ export default function MapboxThreeScene({
           pitch: 66,
           bearing: 154,
         }}
-        mapStyle="mapbox://styles/mapbox/dark-v11"
-        onLoad={() => setMapReady(true)}
+        mapStyle={MAP_STYLE_DARK}
+        onLoad={(event) => {
+          setBuildingSource(takeOverBuildings(event.target));
+          setMapReady(true);
+        }}
+        onError={(event) => {
+          console.error("Map error:", event.error);
+          // One missing tile is not a problem. A style that did not load is.
+          if (!event.target.isStyleLoaded()) {
+            setMapFailed(true);
+          }
+        }}
         onMouseMove={(event) => {
           const map = mapRef.current?.getMap();
           if (!map) {
@@ -1998,26 +2009,29 @@ export default function MapboxThreeScene({
         reuseMaps
       >
         <Marker longitude={data.building.lng} latitude={data.building.lat} color="#00e586" />
-        <Layer
-          id="visualization-context-buildings"
-          source="composite"
-          source-layer="building"
-          filter={["==", ["get", "extrude"], "true"]}
-          type="fill-extrusion"
-          paint={{
-            "fill-extrusion-color": [
-              "interpolate", ["linear"], ["get", "height"],
-              0, "#d4dce6",
-              15, "#b0c4d8",
-              40, "#8aaabe",
-              80, "#6690a8",
-            ],
-            "fill-extrusion-height": ["coalesce", ["to-number", ["get", "height"]], 0],
-            "fill-extrusion-base": ["coalesce", ["to-number", ["get", "min_height"]], 0],
-            "fill-extrusion-opacity": 0.7,
-          }}
-        />
+        {buildingSource && (
+          <Layer
+            id="visualization-context-buildings"
+            source={buildingSource}
+            source-layer="building"
+            filter={["!=", ["get", "hide_3d"], true]}
+            type="fill-extrusion"
+            paint={{
+              "fill-extrusion-color": [
+                "interpolate", ["linear"], ["coalesce", ["get", "render_height"], 0],
+                0, "#d4dce6",
+                15, "#b0c4d8",
+                40, "#8aaabe",
+                80, "#6690a8",
+              ],
+              "fill-extrusion-height": ["coalesce", ["to-number", ["get", "render_height"]], 0],
+              "fill-extrusion-base": ["coalesce", ["to-number", ["get", "render_min_height"]], 0],
+              "fill-extrusion-opacity": 0.7,
+            }}
+          />
+        )}
       </Map>
+      {mapFailed && !mapReady && <MapUnavailable />}
 
       <div className="pointer-events-none absolute left-4 top-4 rounded-md bg-ink px-3 py-2 text-sm text-white">
         {overlay === "both" ? "Sunlight and heat loss" : overlay === "solar" ? "Sunlight on the roof" : "Heat loss through the walls"}
