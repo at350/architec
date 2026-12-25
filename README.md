@@ -95,6 +95,8 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
 An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
 
+The backend deletes each audit and its bills 30 days after the start of the audit. It looks for old audits when it starts, and then each hour. `AUDITAI_KEEP_AUDITS_DAYS` changes the number of days, and `0` keeps all audits.
+
 ---
 *Built for WildHacks 2026.*
 

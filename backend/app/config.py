@@ -61,6 +61,8 @@ class Settings:
     ocr_model: str = os.getenv("AUDITAI_OCR_MODEL", "gemini-flash-latest")
     reasoning_model: str = os.getenv("AUDITAI_REASONING_MODEL", "gemini-pro-latest")
     max_workers: int = int(os.getenv("AUDITAI_MAX_WORKERS", "2"))
+    # The access cookie of the visitor lasts for the same time (src/lib/audit-access.ts). 0 keeps all audits.
+    keep_audits_days: int = int(os.getenv("AUDITAI_KEEP_AUDITS_DAYS", "30"))
     prod: bool = _env_bool("PROD", True)
 
 

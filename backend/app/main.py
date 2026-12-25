@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .analytics.peer import PeerClusterService
+from .cleanup import start_cleanup
 from .config import settings
 from .db import connect, init_db
 from .pipeline import AuditPipeline
@@ -21,7 +24,18 @@ from .services.solar import SolarOverlayBuilder
 from .services.thermal import ThermalModelService
 
 
-app = FastAPI(title=settings.app_name)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.keep_audits_days <= 0:
+        yield
+        return
+    max_age = timedelta(days=settings.keep_audits_days)
+    stop = start_cleanup(lambda: repository.delete_audits_older_than(max_age))
+    yield
+    stop.set()
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
 conn = connect(settings.database_url or settings.database_path)
 init_db(conn)
