@@ -56,6 +56,14 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    # Add other keys as needed for Solar and NOAA
    ```
 
+   To keep uploaded bills in Supabase Storage, also set these variables for the backend. Without them, bills stay on the backend's disk.
+   ```bash
+   SUPABASE_URL=https://your-project.supabase.co
+   # Secret. Give it only to the backend, and never use a NEXT_PUBLIC_ name for it.
+   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+   ```
+   Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
+
 3. **Run the Application**:
    Open two terminals from the repository root:
 
@@ -71,6 +79,10 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
 4. **Access the App**:
    Visit http://localhost:3000 for your local copy, or architec.tech, to start your first audit.
+
+### Privacy
+
+An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
 
 ---
 *Built for WildHacks 2026.*

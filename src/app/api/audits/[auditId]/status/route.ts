@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { proxyToBackend } from "@/lib/backend";
+import { proxyToAudit } from "@/lib/audit-access";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ auditId: string }> }) {
   const { auditId } = await params;
-  const response = await proxyToBackend(`/audits/${auditId}/status`, { method: "GET" });
+  const response = await proxyToAudit(auditId, "/status", { method: "GET" });
   const text = await response.text();
   return new NextResponse(text, {
     status: response.status,

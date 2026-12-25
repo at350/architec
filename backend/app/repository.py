@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import secrets
 import sqlite3
 import uuid
 from datetime import UTC, datetime
@@ -30,6 +33,10 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def hash_access_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 class AuditRepository:
     def __init__(self, conn: sqlite3.Connection, upload_dir: Path, storage_service: DocumentStorageService) -> None:
         self.conn = conn
@@ -47,9 +54,10 @@ class AuditRepository:
             )
         self.conn.commit()
 
-    def create_audit(self, building: BuildingProfile) -> tuple[str, datetime]:
+    def create_audit(self, building: BuildingProfile) -> tuple[str, datetime, str]:
         audit_id = str(uuid.uuid4())
         building_id = str(uuid.uuid4())
+        access_token = secrets.token_urlsafe(32)
         timestamp = datetime.now(UTC)
         now = timestamp.isoformat()
         self.conn.execute(
@@ -59,13 +67,20 @@ class AuditRepository:
         self.conn.execute(
             """
             INSERT INTO audit_run (
-              audit_id, building_id, status, stage, progress, warnings_json, error_text, metadata_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              audit_id, building_id, status, stage, progress, warnings_json, error_text, metadata_json, access_token_hash,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (audit_id, building_id, "pending", "created", 0, "[]", None, "{}", now, now),
+            (audit_id, building_id, "pending", "created", 0, "[]", None, "{}", hash_access_token(access_token), now, now),
         )
         self.conn.commit()
-        return audit_id, timestamp
+        return audit_id, timestamp, access_token
+
+    def verify_access(self, audit_id: str, token: str) -> bool:
+        row = self.conn.execute("SELECT access_token_hash FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
+        if row is None or not row["access_token_hash"]:
+            return False
+        return hmac.compare_digest(row["access_token_hash"], hash_access_token(token))
 
     def save_document(self, audit_id: str, filename: str, mime_type: str, source_path: Path) -> UploadedDocument:
         document_id = str(uuid.uuid4())
@@ -86,7 +101,6 @@ class AuditRepository:
             "storage_provider": stored.storage_provider,
             "storage_bucket": stored.storage_bucket,
             "storage_object_path": stored.storage_object_path,
-            "storage_url": stored.storage_url,
             "upload_warnings": stored.warnings,
             "created_at": created_at.isoformat(),
         }
@@ -120,7 +134,6 @@ class AuditRepository:
             "storage_provider": stored.storage_provider,
             "storage_bucket": stored.storage_bucket,
             "storage_object_path": stored.storage_object_path,
-            "storage_url": stored.storage_url,
             "upload_warnings": stored.warnings,
             "created_at": created_at.isoformat(),
         }
