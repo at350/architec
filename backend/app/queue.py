@@ -41,10 +41,6 @@ class AuditJobQueue:
             future = self._futures.get(audit_id)
             return future is not None and not future.done()
 
-    def get_future(self, audit_id: str) -> Future | None:
-        with self._lock:
-            return self._futures.get(audit_id)
-
     def close(self) -> None:
         self._stop.set()
         self.executor.shutdown(wait=True)
