@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from ..analytics.financials import build_financial_projection
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
 from ..config import settings
-from .gemini_client import generate_content
+from .gemini_client import generate_content, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -404,8 +404,8 @@ Structured context:
             api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload
         )
         try:
-            text = parsed["candidates"][0]["content"]["parts"][0]["text"]
-        except (KeyError, IndexError, TypeError) as exc:
+            text = response_text(parsed)
+        except RuntimeError:
             log_gemini_event(
                 operation,
                 "response_unexpected_shape",
@@ -413,7 +413,7 @@ Structured context:
                 top_level_keys=list(parsed.keys()) if isinstance(parsed, dict) else None,
                 payload_preview=json.dumps(parsed, default=str)[:2000],
             )
-            raise RuntimeError(f"Unexpected Gemini response payload: {parsed}") from exc
+            raise
         log_gemini_event(
             operation,
             "response_raw",

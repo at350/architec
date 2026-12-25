@@ -13,10 +13,10 @@ from backend.app.services.ocr import OCRService
 from backend.app.services.reasoning import ReasoningService
 
 
-def reply(text: str) -> mock.MagicMock:
+def reply(text: str, finish_reason: str = "STOP") -> mock.MagicMock:
     response = mock.MagicMock()
     response.__enter__.return_value.read.return_value = json.dumps(
-        {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+        {"candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": finish_reason}]}
     ).encode()
     return response
 
@@ -56,6 +56,16 @@ class GeminiRequestTest(unittest.TestCase):
             text = ReasoningService("secret-key", "model")._generate_text("prompt", operation="reasoning.write_report")
         self.assertEqual(text, "# Report")
         self.assert_key_only_in_header(urlopen)
+
+    def test_incomplete_report_is_not_used(self) -> None:
+        with mock.patch.object(gemini_client.request, "urlopen", return_value=reply("# Rep", "MAX_TOKENS")):
+            with self.assertRaisesRegex(RuntimeError, "MAX_TOKENS"):
+                ReasoningService("k", "m")._generate_text("prompt", operation="reasoning.write_report")
+
+    def test_answer_without_text_is_an_error(self) -> None:
+        for parsed in ({}, {"candidates": []}, {"candidates": [{"content": {}, "finishReason": "STOP"}]}):
+            with self.subTest(parsed=parsed), self.assertRaises(RuntimeError):
+                gemini_client.response_text(parsed)
 
     def test_http_error_gives_the_response_body(self) -> None:
         failure = error.HTTPError("https://example.invalid", 429, "Too many", {}, io.BytesIO(b"quota"))

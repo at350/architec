@@ -10,7 +10,7 @@ import zlib
 
 from ..config import settings
 from ..schemas import OCRDocumentResult, OCRReading, UploadedDocument
-from .gemini_client import generate_content
+from .gemini_client import generate_content, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -94,7 +94,7 @@ class OCRService:
             )
 
             usage = parsed.get("usageMetadata")
-            content = parsed["candidates"][0]["content"]["parts"][0]["text"]
+            content = response_text(parsed)
             log_gemini_event(
                 operation,
                 "response_raw",
