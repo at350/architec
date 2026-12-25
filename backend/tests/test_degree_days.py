@@ -1,7 +1,7 @@
 import unittest
 
 from backend.app.analytics.degree_days import estimate_degree_days, rebase_degree_days
-from backend.app.analytics.prism import fit_prism_series, prism_degree_day_terms
+from backend.app.analytics.prism import estimate_prism_components, fit_prism_series, prism_degree_day_terms
 from backend.app.schemas import BuildingProfile, WeatherMonthFeature
 from backend.app.services.weather import WeatherService
 
@@ -50,6 +50,19 @@ class DegreeDayTests(unittest.TestCase):
         self.assertAlmostEqual(fit.baseload_kbtu_per_month, 40000, delta=5)
         self.assertAlmostEqual(fit.heating_slope_kbtu_per_hdd, 30, delta=0.05)
         self.assertAlmostEqual(fit.cooling_slope_kbtu_per_cdd, 50, delta=0.05)
+
+    def test_model_agrees_with_total_when_winter_use_is_low(self):
+        # A school uses less electricity in winter. A free fit gives a negative heating slope here.
+        weather = weather_year()
+        rows = [
+            (feature.month, 40000 + 50 * prism_degree_day_terms(feature, 60)[1] - (6000 if index in (0, 1, 11) else 0), 1.0)
+            for index, feature in enumerate(weather)
+        ]
+        fit = fit_prism_series(rows, weather)
+        months = [month for month, _value, _weight in rows]
+        modeled = sum(estimate_prism_components(fit, weather, months))
+        self.assertEqual(fit.heating_slope_kbtu_per_hdd, 0)
+        self.assertAlmostEqual(modeled / sum(value for _month, value, _weight in rows), 1, delta=0.005)
 
     def test_fallback_weather_has_monthly_degree_day_totals(self):
         building = BuildingProfile(

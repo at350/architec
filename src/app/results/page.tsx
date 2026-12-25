@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
 import { MonthlyEnergyChart } from "@/components/charts/MonthlyEnergyChart";
 import { PeerComparison } from "@/components/charts/PeerComparison";
 import { SampleNotice } from "@/components/ui/SampleNotice";
+import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
 import { formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
@@ -14,14 +15,23 @@ import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 export default function ResultsPage() {
   return (
     <Suspense fallback={null}>
-      <ResultsDashboard />
+      <Results />
     </Suspense>
   );
 }
 
-function ResultsDashboard() {
-  const router = useRouter();
-  const isDemo = useSearchParams().get("demo") === "1";
+function Results() {
+  if (useSearchParams().get("demo") === "1") {
+    return <ResultsDashboard isDemo />;
+  }
+  return (
+    <SavedAuditGate>
+      <ResultsDashboard isDemo={false} />
+    </SavedAuditGate>
+  );
+}
+
+function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
   const audit = useAudit();
 
   const analysis = isDemo ? SAMPLE_AUDIT.analysis : audit.analysisResults;
@@ -32,12 +42,6 @@ function ResultsDashboard() {
   const upgrades = [...(isDemo ? SAMPLE_AUDIT.recommendations : audit.recommendations)].sort(
     (a, b) => b.estimated_savings_usd - a.estimated_savings_usd,
   );
-
-  useEffect(() => {
-    if (!analysis) {
-      router.replace("/audit");
-    }
-  }, [analysis, router]);
 
   if (!analysis) {
     return null;

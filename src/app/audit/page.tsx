@@ -209,6 +209,11 @@ export default function AuditWizard() {
       return;
     }
 
+    if (files.length === 0) {
+      setAnalysisError("Upload one utility bill or more before you run the audit.");
+      return;
+    }
+
     setIsSubmitting(true);
     setAnalysisStage(0);
     setAnalysisError("");
@@ -227,18 +232,16 @@ export default function AuditWizard() {
       const auditId = createData.audit_id as string;
       setAuditId(auditId);
 
-      if (files.length > 0) {
-        const uploadFormData = new FormData();
-        files.forEach((file) => uploadFormData.append("files", file));
-        setAnalysisStage(1);
-        const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
-          method: "POST",
-          body: uploadFormData,
-        });
-        const uploadData = await uploadResponse.json();
-        if (!uploadResponse.ok) {
-          throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
-        }
+      const uploadFormData = new FormData();
+      files.forEach((file) => uploadFormData.append("files", file));
+      setAnalysisStage(1);
+      const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
+        method: "POST",
+        body: uploadFormData,
+      });
+      const uploadData = await uploadResponse.json();
+      if (!uploadResponse.ok) {
+        throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
       }
 
       const runResponse = await fetch(`/api/audits/${auditId}/run`, { method: "POST" });
@@ -586,7 +589,7 @@ export default function AuditWizard() {
               </button>
             ) : (
               <button type="button" onClick={runFullAnalysis} className="btn-primary min-w-36">
-                {files.length > 0 ? "Run the audit" : "Run the audit without bills"}
+                Run the audit
               </button>
             )}
             {activeStep > 0 && (
