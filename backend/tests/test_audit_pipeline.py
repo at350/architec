@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+from backend.app.analytics.annual import build_annual_months, missing_calendar_months
 from backend.app.analytics.financials import build_financial_projection
 from backend.app.analytics.peer import PeerClusterService
 from backend.app.config import DATA_DIR
@@ -116,7 +117,94 @@ class AuditPipelineTests(unittest.TestCase):
 
     def test_audit_without_files_uses_demo_readings(self):
         status = run_audit([]).update_status.call_args.kwargs
-        self.assertTrue(any("Demo readings" in warning for warning in status["warnings"]))
+        self.assertEqual(len(status["warnings"]), 1)
+        self.assertIn("Demo readings", status["warnings"][0])
+
+
+class SeparateBillTests(unittest.TestCase):
+    def split_bills(self) -> list[OCRReading]:
+        bills = []
+        for reading in ocr_readings():
+            gas_cost = round(reading.therms, 2)
+            bills.append(reading.model_copy(update={"therms": 0, "cost": reading.cost - gas_cost}))
+            bills.append(
+                reading.model_copy(
+                    update={"kwh": 0, "peak_kw": None, "cost": gas_cost, "confidence": 0.8, "source_document_id": "gas"}
+                )
+            )
+        return bills
+
+    def test_separate_bills_give_the_same_result_as_combined_bills(self):
+        combined = saved(run_audit(ocr_readings()), "save_analysis")
+        separate = saved(run_audit(self.split_bills()), "save_analysis")
+        for field in ("totalElectricity", "totalGas", "totalCost", "siteEUI", "loadFactor", "peerPercentile"):
+            self.assertAlmostEqual(getattr(separate, field), getattr(combined, field), delta=0.2, msg=field)
+
+    def test_merged_month_keeps_sources_and_lowest_confidence(self):
+        month = saved(run_audit(self.split_bills()), "save_normalized_readings")[0]
+        self.assertEqual(month.source_document_ids, ["doc-2025-01", "gas"])
+        self.assertEqual((month.confidence, month.peak_kw), (0.8, 40.0))
+
+    def test_combined_bill_is_not_added_to_a_separate_bill(self):
+        readings = ocr_readings()
+        readings.append(readings[0].model_copy(update={"kwh": 0}))
+        month = saved(run_audit(readings), "save_normalized_readings")[0]
+        self.assertEqual(month.cost, readings[0].cost)
+        self.assertGreater(month.kwh, 0)
+
+    def test_warns_about_a_missing_gas_bill(self):
+        warnings = run_audit(self.split_bills()[:-1]).update_status.call_args.kwargs["warnings"]
+        self.assertTrue(any("no gas use for 2025-12" in warning for warning in warnings))
+
+
+class PartialYearTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.full = saved(run_audit(ocr_readings()), "save_analysis")
+
+    def test_missing_month_window(self):
+        self.assertEqual(missing_calendar_months(["2024-11", "2024-12", "2025-02"])[0], "2024-03")
+        self.assertIn("2025-01", missing_calendar_months(["2024-11", "2024-12", "2025-02"]))
+        self.assertEqual(missing_calendar_months([f"2025-{month:02d}" for month in range(1, 13)]), [])
+
+    def test_partial_year_gives_yearly_results(self):
+        for months in (slice(0, 6), slice(6, 12), slice(0, 11)):
+            with self.subTest(months=months):
+                partial = saved(run_audit(ocr_readings()[months]), "save_analysis")
+                self.assertAlmostEqual(partial.siteEUI / self.full.siteEUI, 1, delta=0.1)
+                self.assertAlmostEqual(partial.totalCost / self.full.totalCost, 1, delta=0.1)
+                self.assertAlmostEqual(partial.peerPercentile, self.full.peerPercentile, delta=5)
+
+    def test_partial_year_shows_only_billed_months(self):
+        repository = run_audit(ocr_readings()[:6])
+        self.assertEqual(len(saved(repository, "save_analysis").monthlyBreakdown), 6)
+        self.assertIn("6 of 12", repository.update_status.call_args.kwargs["warnings"][0])
+
+    def test_few_months_use_the_mean(self):
+        readings = ocr_readings()[:3]
+        analysis = saved(run_audit(readings), "save_analysis")
+        self.assertAlmostEqual(analysis.totalElectricity, sum(reading.kwh for reading in readings) * 4, delta=1)
+
+    def test_estimate_is_never_above_the_highest_bill(self):
+        # Winter bills give almost no information about cooling.
+        weather = make_weather()
+        readings = make_readings(weather)[:4] + make_readings(weather)[10:]
+        for index, reading in enumerate(readings):
+            reading.kwh *= 1 + (0.05 if index % 2 else -0.05)
+        annual = build_annual_months(readings, weather, set())
+        highest = max(reading.kwh for reading in readings)
+        self.assertEqual(len(annual), 12)
+        self.assertTrue(all(0 <= row.kwh <= highest + 0.01 for row in annual))
+
+    def test_two_years_of_bills_give_one_year(self):
+        readings = ocr_readings()
+        previous = [
+            reading.model_copy(update={"month": reading.month.replace("2025", "2024"), "kwh": reading.kwh * 1.2})
+            for reading in readings
+        ]
+        analysis = saved(run_audit(previous + readings), "save_analysis")
+        self.assertAlmostEqual(analysis.totalElectricity, self.full.totalElectricity * 1.1, delta=1)
+        self.assertAlmostEqual(analysis.totalGas, self.full.totalGas, delta=1)
 
 
 class FinancialTests(unittest.TestCase):
