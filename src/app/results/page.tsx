@@ -26,7 +26,7 @@ import { useAudit } from "@/context/AuditContext";
 
 export default function ResultsDashboard() {
   const router = useRouter();
-  const { analysisResults, buildingInfo, peerInsights, anomalies, diagnosticHypotheses, recommendations, auditWarnings } = useAudit();
+  const { analysisResults, buildingInfo, peerInsights, anomalies, diagnosticHypotheses, recommendations, weatherFeatures, auditWarnings } = useAudit();
 
   useEffect(() => {
     if (!analysisResults && typeof window !== "undefined") {
@@ -62,6 +62,7 @@ export default function ResultsDashboard() {
   const beatsMedian = percentile >= 50;
   const flaggedAnomalies = anomalies.filter((item) => item.flagged);
   const topRecommendations = recommendations.slice(0, 4);
+  const hasMeasuredWeather = weatherFeatures.length > 0 && weatherFeatures.every((month) => month.source === "noaa");
   const totalSavings = topRecommendations.reduce((sum, item) => sum + item.estimated_savings_usd, 0);
   const buildingTypeLabel = buildingInfo.buildingType.replaceAll("_", " ");
   const shortAddress = buildingInfo.address.split(",")[0] || buildingInfo.address;
@@ -144,7 +145,7 @@ export default function ResultsDashboard() {
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-blue-dim)] px-3 py-2 font-mono text-[0.64rem] uppercase tracking-[0.14em] text-mid-navy">
-                  <BarChart3 className="h-3.5 w-3.5" /> Weather-aware
+                  <BarChart3 className="h-3.5 w-3.5" /> {hasMeasuredWeather ? "Weather-aware" : "Average weather"}
                 </span>
               </div>
 

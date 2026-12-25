@@ -29,7 +29,7 @@ def ocr_readings() -> list[OCRReading]:
     ]
 
 
-def run_audit(readings: list[OCRReading], building=None):
+def run_audit(readings: list[OCRReading], building=None, weather_features=None):
     """Run the full pipeline without network, database or AI. Return the mock repository."""
     repository = MagicMock()
     repository.get_building.return_value = building or make_building()
@@ -41,7 +41,7 @@ def run_audit(readings: list[OCRReading], building=None):
         repository, ocr, weather, ReasoningService("", ""),
         PeerClusterService(DATA_DIR / "cbecs_2018_public_use_peers.csv"),
     )
-    with patch.object(weather, "build_monthly_features", return_value=make_weather()):
+    with patch.object(weather, "build_monthly_features", return_value=weather_features or make_weather()):
         pipeline.run("audit-1")
     return repository
 
@@ -114,6 +114,13 @@ class AuditPipelineTests(unittest.TestCase):
         normalized = saved(run_audit(readings), "save_normalized_readings")
         self.assertEqual(len(normalized), 12)
         self.assertGreater(normalized[0].kwh, 1)
+
+    def test_warns_when_the_weather_is_an_average(self):
+        weather = make_weather()
+        self.assertEqual(self.repository.update_status.call_args.kwargs["warnings"], [])
+        weather[0].source = "climate_normals"
+        status = run_audit(ocr_readings(), weather_features=weather).update_status.call_args.kwargs
+        self.assertIn("30-year average weather", status["warnings"][0])
 
     def test_audit_without_files_uses_demo_readings(self):
         status = run_audit([]).update_status.call_args.kwargs

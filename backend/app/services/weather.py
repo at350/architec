@@ -3,16 +3,15 @@ from __future__ import annotations
 import calendar
 import json
 from datetime import date, datetime
-from math import asin, cos, pi, radians, sin, sqrt
+from math import cos, radians
 from urllib import error, parse, request
 
-from ..analytics.degree_days import REFERENCE_BASE_F, estimate_degree_days
+from ..analytics.climate import distance_km, nearest_climate_normals
 from ..config import settings
 from ..schemas import BuildingProfile, WeatherMonthFeature
 from .weather_fixtures import save_fixture, try_load_fixture_by_month
 
 
-MONTH_LABELS = [f"2024-{index:02d}" for index in range(1, 13)]
 NOAA_CDO_BASE_URL = "https://www.ncei.noaa.gov/cdo-web/api/v2"
 NOAA_MAX_RADIUS_KM = 50.0
 NOAA_MAX_STATIONS = 10
@@ -85,23 +84,20 @@ class WeatherService:
         building: BuildingProfile,
         months: list[str],
     ) -> list[WeatherMonthFeature]:
-        climate_zone = self.derive_climate_zone(building)
-        lat_factor = max(min((building.lat - 25) / 20, 1), 0)
+        """Use the 30-year averages of the nearest station."""
+        normals = nearest_climate_normals(building.lat, building.lng)
         features: list[WeatherMonthFeature] = []
         for month in months:
-            month_num = int(month.split("-")[1])
-            seasonal = cos(((month_num - 1) / 12) * 2 * pi)
-            avg_temp = 60 - (lat_factor * 18 * seasonal)
-            hdd, cdd = estimate_degree_days(month, avg_temp, REFERENCE_BASE_F)
+            index = int(month.split("-")[1]) - 1
             features.append(
                 WeatherMonthFeature(
                     month=month,
-                    avg_temp_f=round(avg_temp, 2),
-                    hdd=round(hdd, 2),
-                    cdd=round(cdd, 2),
-                    station_id=f"fallback-{climate_zone.lower()}",
-                    station_name=f"{climate_zone} climate fallback",
-                    source="climate_zone_fallback",
+                    avg_temp_f=normals.avg_temp_f[index],
+                    hdd=normals.hdd[index],
+                    cdd=normals.cdd[index],
+                    station_id=normals.station_id,
+                    station_name=normals.name,
+                    source="climate_normals",
                 )
             )
         return features
@@ -132,8 +128,8 @@ class WeatherService:
                 continue
             station_lat = float(candidate.get("latitude") or 0.0)
             station_lng = float(candidate.get("longitude") or 0.0)
-            distance_km = _haversine_km(lat, lng, station_lat, station_lng)
-            if distance_km > NOAA_MAX_RADIUS_KM:
+            distance = distance_km(lat, lng, station_lat, station_lng)
+            if distance > NOAA_MAX_RADIUS_KM:
                 continue
             mindate = _parse_api_date(str(candidate.get("mindate") or ""))
             maxdate = _parse_api_date(str(candidate.get("maxdate") or ""))
@@ -141,7 +137,7 @@ class WeatherService:
                 continue
             if maxdate and maxdate < end_date:
                 continue
-            viable.append((distance_km, candidate))
+            viable.append((distance, candidate))
 
         viable.sort(
             key=lambda item: (
@@ -150,7 +146,7 @@ class WeatherService:
                 -float(item[1].get("datacoverage") or 0.0),
             )
         )
-        return [candidate for _distance_km, candidate in viable]
+        return [candidate for _distance, candidate in viable]
 
     def _fetch_monthly_features_from_noaa(
         self,
@@ -276,13 +272,3 @@ def _station_temperature_priority(station_id: str) -> int:
         return 4
     return 3
 
-
-def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    lat1_rad = radians(lat1)
-    lon1_rad = radians(lon1)
-    lat2_rad = radians(lat2)
-    lon2_rad = radians(lon2)
-    delta_lat = lat2_rad - lat1_rad
-    delta_lon = lon2_rad - lon1_rad
-    a = sin(delta_lat / 2) ** 2 + cos(lat1_rad) * cos(lat2_rad) * sin(delta_lon / 2) ** 2
-    return 6371.0 * 2 * asin(sqrt(a))

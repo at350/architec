@@ -107,7 +107,8 @@ class WeatherMonthFeature(BaseModel):
     cdd: float
     station_id: str
     station_name: str
-    source: Literal["noaa", "climate_zone_fallback"] = "climate_zone_fallback"
+    # "climate_zone_fallback" is only in audits from before the climate normals.
+    source: Literal["noaa", "climate_normals", "climate_zone_fallback"] = "climate_normals"
 
 
 class ChangepointSignal(BaseModel):
