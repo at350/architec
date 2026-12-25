@@ -208,6 +208,12 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
           <p className="mt-4 text-body">The audit found no clear cause.</p>
         )}
       </section>
+
+      <p className="mt-16">
+        <Link href="/method" className="text-link">
+          How the audit calculates these numbers
+        </Link>
+      </p>
     </main>
   );
 }
