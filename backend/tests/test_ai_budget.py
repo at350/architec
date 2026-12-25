@@ -60,7 +60,7 @@ class AIBudgetTest(unittest.TestCase):
     def test_refused_request_costs_nothing(self) -> None:
         budget = self.budget(50)
         with self.assertRaises(RuntimeError):
-            self.generate(budget, side_effect=error.HTTPError("u", 429, "m", {}, io.BytesIO(b"quota")))
+            self.generate(budget, side_effect=error.HTTPError("u", 400, "m", {}, io.BytesIO(b"quota")))
         self.assertEqual(budget.spent_this_month(), 0)
 
     def test_unknown_cost_keeps_the_largest_expected_cost(self) -> None:
