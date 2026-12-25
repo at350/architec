@@ -12,7 +12,7 @@ def build_financial_projection(
     escalation_rate: float = 0.03,
 ) -> FinancialProjection:
     annual = recommendation.estimated_savings_usd
-    baseline_cost = _midpoint_from_range(recommendation.estimated_cost_range)
+    baseline_cost = midpoint_from_range(recommendation.estimated_cost_range)
     cash_flows = [-baseline_cost]
     running_savings = 0.0
     discounted = -baseline_cost
@@ -34,7 +34,7 @@ def build_financial_projection(
     )
 
 
-def _midpoint_from_range(cost_range: str) -> float:
+def midpoint_from_range(cost_range: str) -> float:
     digits = [float(part.replace(",", "").replace("$", "")) for part in cost_range.replace("–", "-").split("-") if part.strip()]
     if not digits:
         return 0.0
