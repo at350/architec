@@ -1,16 +1,60 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
+from typing import Any, Sequence
 
 
-def connect(database_path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(database_path, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    return conn
+class SqliteDatabase:
+    """One SQLite connection for each thread.
+
+    Threads that share a connection also share its transaction and its statements, so
+    a status request during an audit could make the audit fail.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._local = threading.local()
+        self._connections: list[sqlite3.Connection] = []
+
+    def _connection(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            # close() can run in a different thread.
+            conn = sqlite3.connect(self._path, check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            self._local.conn = conn
+            self._connections.append(conn)
+        return conn
+
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> sqlite3.Cursor:
+        try:
+            return self._connection().execute(sql, params)
+        except sqlite3.Error:
+            # An open transaction keeps the database locked for the other threads.
+            self.rollback()
+            raise
+
+    def executescript(self, sql: str) -> None:
+        self._connection().executescript(sql)
+
+    def commit(self) -> None:
+        self._connection().commit()
+
+    def rollback(self) -> None:
+        self._connection().rollback()
+
+    def close(self) -> None:
+        for conn in self._connections:
+            conn.close()
 
 
-def init_db(conn: sqlite3.Connection) -> None:
+def connect(database_path: Path) -> SqliteDatabase:
+    return SqliteDatabase(database_path)
+
+
+def init_db(conn: SqliteDatabase) -> None:
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS building_profile (

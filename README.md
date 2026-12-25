@@ -100,6 +100,7 @@ CI runs these checks on each pull request:
 
 ```bash
 npm run lint
+npm test
 npm run build
 .venv/bin/pip install -r backend/requirements-dev.txt
 npm run backend:test
