@@ -59,69 +59,13 @@ To change the code, use the steps below. They show each change immediately.
    .venv/bin/pip install -r backend/requirements.txt
    ```
 
-2. **Configure Environment Variables**:
-   Create a `.env` file in the root directory:
+2. **Choose your settings** (optional):
    ```bash
-   GEMINI_API_KEY=your_key
-   NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
-   # Add other keys as needed, such as NOAA_API_TOKEN
-   # On a public site, set its address before the build, for the preview image of shared links:
-   # SITE_URL=https://your-domain
+   cp .env.example .env
    ```
+   The app runs without API keys. [.env.example](.env.example) explains each setting and shows its default value.
 
-   The backend stops AI calls when their cost in a calendar month reaches $50. Audits then use the calculated report, but they cannot read scanned bills. If you change the model, change the prices also.
-   ```bash
-   AUDITAI_MONTHLY_AI_LIMIT_USD=50
-   AUDITAI_AI_INPUT_USD_PER_MILLION=1.50
-   AUDITAI_AI_OUTPUT_USD_PER_MILLION=7.50
-   ```
-
-   The maps need no key. To use a different map provider, or one that you host, set these addresses to MapLibre styles that use the OpenMapTiles data format:
-   ```bash
-   NEXT_PUBLIC_MAP_STYLE_LIGHT=https://tiles.openfreemap.org/styles/positron
-   NEXT_PUBLIC_MAP_STYLE_DARK=https://tiles.openfreemap.org/styles/dark
-   ```
-
-   To keep uploaded bills in Supabase Storage, also set these variables for the backend. Without them, bills stay on the backend's disk.
-   ```bash
-   SUPABASE_URL=https://your-project.supabase.co
-   # Secret. Give it only to the backend, and never use a NEXT_PUBLIC_ name for it.
-   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-   ```
-   Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
-
-   The backend limits uploads. You can change the limits:
-   ```bash
-   AUDITAI_MAX_FILES_PER_AUDIT=24
-   AUDITAI_MAX_FILE_MB=10
-   ```
-   Each visitor can start 3 audits and make 10 new audits in 24 hours. Use 0 for no limit. These limits do not apply on your own computer.
-   ```bash
-   AUDITAI_DAILY_AUDITS_PER_VISITOR=3
-   AUDITAI_DAILY_NEW_AUDITS_PER_VISITOR=10
-   ```
-   For a public site:
-   - Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. On DigitalOcean App Platform, use `VISITOR_IP_HEADER=do-connecting-ip`.
-   - Do not make the backend public. It trusts the visitor address that the website sends.
-
-   If the website runs separately from the backend, set the same values for both.
-
-   The backend keeps audits in a SQLite file, `backend/data/auditai.db`. On a host that deletes local files at each release, use a Postgres database instead. The backend makes its tables in a schema with the name `architec`.
-   ```bash
-   DATABASE_URL=postgresql://user:password@host:5432/database
-   ```
-
-   The address search needs no key. It sends the typed address to [Photon](https://photon.komoot.io), and to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) if Photon has no answer after the visitor pushes the search button. Both are free for reasonable use only. For a site with many visitors, host your own and set these variables:
-   ```bash
-   PHOTON_URL=https://photon.komoot.io/api
-   # "off" stops the use of Nominatim. The public server permits one request each second for the full site,
-   # so set "off" if you run more than one copy of the frontend.
-   NOMINATIM_URL=https://nominatim.openstreetmap.org/search
-   # Add a contact address, so that the services can tell you about problems.
-   GEOCODER_USER_AGENT="Architec/1.0 (energy audit web app)"
-   ```
-
-   The backend writes a log line for each step of an audit, without data from the bills. Set `AUDITAI_LOG_LEVEL=WARNING` to see only problems.
+   The address search sends the typed address to [Photon](https://photon.komoot.io), and to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) if Photon has no answer after the visitor pushes the search button.
 
 3. **Run the Application**:
    Open two terminals from the repository root:
@@ -146,6 +90,13 @@ An audit needs no account. The browser that starts an audit gets a private acces
 The backend deletes each audit and its bills 30 days after the start of the audit. It looks for old audits when it starts, and then each hour. `AUDITAI_KEEP_AUDITS_DAYS` changes the number of days, and `0` keeps all audits.
 
 To limit misuse, the backend records the IP address of a visitor who makes or starts an audit. It deletes addresses that are older than 24 hours when the next audit starts.
+
+### Public site
+
+- Set `SITE_URL` before the build. The preview images of shared links use it.
+- Set `DATABASE_URL` if the host deletes local files at each release.
+- Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. The daily limits for each visitor use this address.
+- Do not make the backend public. It trusts the visitor address that the website sends.
 
 ---
 *Built for WildHacks 2026.*
