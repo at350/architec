@@ -189,6 +189,7 @@ class AuditPipeline:
         documents = self.repository.list_documents(audit_id)
         if not documents:
             raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
+        documents = [self._restore_file(document) for document in documents]
         raw_readings = self._extract_documents(documents, warnings)
         self.repository.save_raw_readings(audit_id, raw_readings)
 
@@ -237,6 +238,14 @@ class AuditPipeline:
         if unread:
             warnings.append(f"No energy data could be read from {', '.join(unread)}. The results do not include these files.")
         return readings
+
+    def _restore_file(self, document: UploadedDocument) -> UploadedDocument:
+        try:
+            return self.repository.storage_service.restore_file(document)
+        except FileNotFoundError as exc:
+            raise AuditInputError(
+                f"The server no longer has the file {document.filename}. Start a new audit and upload your bills again."
+            ) from exc
 
     def _is_image_document(self, document: UploadedDocument) -> bool:
         mime_type = (document.mime_type or "").lower()
