@@ -6,6 +6,7 @@ import type {
   VisualizationGrid,
   VisualizationSceneResponse,
 } from "@/lib/visualization";
+import { estimateSolarYield } from "@/lib/solar-yield";
 import { inferBuildingHeightMeters } from "@/lib/visualization";
 
 const SOLAR_GRID_RADIUS = 175;
@@ -13,7 +14,6 @@ const SOLAR_GRID_SIZE = 160;
 const USABLE_ROOF_SHARE = 0.72;
 const PANEL_AREA_M2 = 2.1;
 const PANEL_KW = 0.375;
-const SYSTEM_EFFICIENCY = 0.82;
 const USD_PER_KWH = 0.14;
 
 function boundsFromCenter(lat: number, lng: number, radiusMeters: number): GeoBounds {
@@ -30,7 +30,7 @@ function boundsFromCenter(lat: number, lng: number, radiusMeters: number): GeoBo
 }
 
 /**
- * A simple estimate from the floor area, the number of floors and the latitude. It does not
+ * A simple estimate from the floor area, the number of floors and the location. It does not
  * know the shape of the roof, or the shade on it.
  */
 export function buildSolarEstimate(results: AuditResultsBundle): SolarVisualization {
@@ -89,8 +89,9 @@ export function buildSolarEstimate(results: AuditResultsBundle): SolarVisualizat
 
   const maxArrayAreaMeters2 = roofAreaMeters2 * USABLE_ROOF_SHARE;
   const maxArrayPanelsCount = Math.round(maxArrayAreaMeters2 / PANEL_AREA_M2);
-  const maxSunshineHoursPerYear = 1180 * latBias;
-  const estimatedAnnualKwh = Math.round(maxArrayPanelsCount * PANEL_KW * maxSunshineHoursPerYear * SYSTEM_EFFICIENCY);
+  const estimatedAnnualKwh = Math.round(
+    maxArrayPanelsCount * PANEL_KW * estimateSolarYield(results.building.lat, results.building.lng),
+  );
 
   return {
     source: "estimate",
@@ -116,7 +117,6 @@ export function buildSolarEstimate(results: AuditResultsBundle): SolarVisualizat
       sunshineQuantiles: [420, 560, 680, 780, 900, 1020, 1120, 1210, 1310, 1410, 1500],
       maxArrayPanelsCount,
       maxArrayAreaMeters2: Number(maxArrayAreaMeters2.toFixed(2)),
-      maxSunshineHoursPerYear: Number(maxSunshineHoursPerYear.toFixed(2)),
       estimatedAnnualKwh,
       estimatedAnnualSavingsUsd: Math.round(estimatedAnnualKwh * USD_PER_KWH),
     },

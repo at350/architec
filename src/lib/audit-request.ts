@@ -10,7 +10,15 @@ const MESSAGES = {
 };
 
 /** An error with text that a visitor can read. */
-export class VisitorError extends Error {}
+export class VisitorError extends Error {
+  /** The service did not answer, so the audit can still be running. */
+  readonly temporary: boolean;
+
+  constructor(message: string, { temporary = false } = {}) {
+    super(message);
+    this.temporary = temporary;
+  }
+}
 
 /** The text to show for a failed request. The server's own text is used only when it is written for visitors. */
 export function messageForResponse(status: number, body: unknown): string {
@@ -37,13 +45,13 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   try {
     response = await fetch(url, init);
   } catch {
-    throw new VisitorError(MESSAGES.offline);
+    throw new VisitorError(MESSAGES.offline, { temporary: true });
   }
 
   // A proxy can answer with an HTML error page.
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new VisitorError(messageForResponse(response.status, body));
+    throw new VisitorError(messageForResponse(response.status, body), { temporary: response.status >= 500 });
   }
   if (body === null) {
     throw new VisitorError(MESSAGES.unknown);
