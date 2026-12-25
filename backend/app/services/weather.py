@@ -7,6 +7,7 @@ from math import cos, radians
 from urllib import error, parse, request
 
 from ..analytics.climate import distance_km, nearest_climate_normals
+from ..analytics.degree_days import days_in_month
 from ..config import settings
 from ..schemas import BuildingProfile, WeatherMonthFeature
 from .weather_fixtures import save_fixture, try_load_fixture_by_month
@@ -15,7 +16,10 @@ from .weather_fixtures import save_fixture, try_load_fixture_by_month
 NOAA_CDO_BASE_URL = "https://www.ncei.noaa.gov/cdo-web/api/v2"
 NOAA_MAX_RADIUS_KM = 50.0
 NOAA_MAX_STATIONS = 10
+NOAA_MAX_FAILED_REQUESTS = 3
 NOAA_REQUEST_TIMEOUT_SECONDS = 8
+# With fewer measured days, the month average is not reliable.
+MIN_DAYS_PER_MONTH = 20
 
 
 class WeatherService:
@@ -39,29 +43,42 @@ class WeatherService:
         if not requested_months:
             return []
 
-        features: list[WeatherMonthFeature] | None = None
+        by_month: dict[str, WeatherMonthFeature] = {}
         if self.noaa_api_token:
             try:
-                stations = self._find_candidate_stations(building.lat, building.lng, requested_months)
-                for station in stations[:NOAA_MAX_STATIONS]:
-                    try:
-                        features = self._fetch_monthly_features_from_noaa(station, requested_months)
-                        break
-                    except RuntimeError:
-                        continue
+                by_month = self._fetch_measured_months(building, requested_months)
             except Exception:
                 # The audit must still run if NOAA is unavailable or the token is invalid.
                 pass
 
-        if features is None:
+        missing = [month for month in requested_months if month not in by_month]
+        if missing:
             if not settings.prod:
-                features = self._materialize_weather_from_fixture_or_fallback(building, requested_months)
+                estimated = self._materialize_weather_from_fixture_or_fallback(building, missing)
             else:
-                features = self._build_fallback_monthly_features(building, requested_months)
+                estimated = self._build_fallback_monthly_features(building, missing)
+            by_month.update({feature.month: feature for feature in estimated})
+        features = [by_month[month] for month in requested_months]
 
         save_fixture(requested_months, features)
 
         return features
+
+    def _fetch_measured_months(self, building: BuildingProfile, months: list[str]) -> dict[str, WeatherMonthFeature]:
+        """Get as many months as possible. If a station has gaps, the next station can fill them."""
+        by_month: dict[str, WeatherMonthFeature] = {}
+        failures = 0
+        for station in self._find_candidate_stations(building.lat, building.lng, months)[:NOAA_MAX_STATIONS]:
+            missing = [month for month in months if month not in by_month]
+            if not missing or failures >= NOAA_MAX_FAILED_REQUESTS:
+                break
+            try:
+                features = self._fetch_monthly_features_from_noaa(station, missing)
+            except RuntimeError:
+                failures += 1
+                continue
+            by_month.update({feature.month: feature for feature in features})
+        return by_month
 
     def _materialize_weather_from_fixture_or_fallback(
         self,
@@ -133,9 +150,7 @@ class WeatherService:
                 continue
             mindate = _parse_api_date(str(candidate.get("mindate") or ""))
             maxdate = _parse_api_date(str(candidate.get("maxdate") or ""))
-            if mindate and mindate > start_date:
-                continue
-            if maxdate and maxdate < end_date:
+            if (mindate and mindate > end_date) or (maxdate and maxdate < start_date):
                 continue
             viable.append((distance, candidate))
 
@@ -173,8 +188,6 @@ class WeatherService:
             results = payload.get("results", [])
             if isinstance(results, list):
                 rows.extend(results)
-        if not rows:
-            raise RuntimeError("NOAA daily summaries returned no rows")
 
         daily_temps: dict[str, dict[str, float]] = {}
         for row in rows:
@@ -207,14 +220,16 @@ class WeatherService:
         features: list[WeatherMonthFeature] = []
         for month in months:
             stats = monthly_stats[month]
-            if stats["days"] <= 0:
-                raise RuntimeError(f"NOAA daily summaries missing temperature coverage for {month}")
+            if stats["days"] < MIN_DAYS_PER_MONTH:
+                continue
+            # Degree days are a total, so days without data must not decrease them.
+            full_month = days_in_month(month) / stats["days"]
             features.append(
                 WeatherMonthFeature(
                     month=month,
                     avg_temp_f=round(stats["temp_sum"] / stats["days"], 2),
-                    hdd=round(stats["hdd_sum"], 2),
-                    cdd=round(stats["cdd_sum"], 2),
+                    hdd=round(stats["hdd_sum"] * full_month, 2),
+                    cdd=round(stats["cdd_sum"] * full_month, 2),
                     station_id=station_id,
                     station_name=station_name,
                     source="noaa",

@@ -56,6 +56,35 @@ class NoaaTests(unittest.TestCase):
         self.assertEqual({feature.source for feature in weather}, {"noaa"})
         self.assertEqual((weather[0].avg_temp_f, weather[0].hdd), (30, 35 * 31))
 
+    def test_a_month_that_noaa_does_not_have_yet_uses_the_average(self):
+        weather = monthly_weather(FakeNoaa(last_day="2025-11-10"), ["2025-09", "2025-10", "2025-11"])
+        self.assertEqual([feature.source for feature in weather], ["noaa", "noaa", "climate_normals"])
+
+    def test_days_without_data_do_not_decrease_degree_days(self):
+        weather = monthly_weather(FakeNoaa(first_day="2025-01-08"), ["2025-01"])
+        self.assertEqual((weather[0].source, weather[0].hdd), ("noaa", 35 * 31))
+
+    def test_the_next_station_fills_a_gap(self):
+        noaa = FakeNoaa(stations=(STATION, {**STATION, "id": "GHCND:USW00014819", "latitude": 41.99, "longitude": -88.1}))
+        noaa.has_day = lambda station, day: day.month == 1 or station.endswith("14819")
+        weather = monthly_weather(noaa, ["2025-01", "2025-02"])
+        self.assertEqual(
+            [feature.station_id for feature in weather], ["GHCND:USW00094846", "GHCND:USW00014819"]
+        )
+
+    def test_stops_after_three_failed_stations(self):
+        noaa = FakeNoaa(stations=[{**STATION, "id": f"GHCND:USW{index}"} for index in range(9)])
+        calls = []
+
+        def fail(path, params):
+            if path == "/data":
+                calls.append(params)
+                raise RuntimeError("timeout")
+            return noaa(path, params)
+
+        self.assertEqual(monthly_weather(fail, ["2025-01"])[0].source, "climate_normals")
+        self.assertEqual(len(calls), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
