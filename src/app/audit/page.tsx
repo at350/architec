@@ -23,6 +23,7 @@ import { MapUnavailable } from "@/components/visualization/MapUnavailable";
 import { MAP_STYLE_LIGHT } from "@/lib/map-config";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
+import { waitForAudit } from "@/lib/audit-polling";
 
 const steps = [
   { id: "location", label: "Location", icon: MapPin },
@@ -241,6 +242,11 @@ export default function AuditWizard() {
       return;
     }
 
+    if (files.length === 0) {
+      setAnalysisError("Upload a minimum of one utility bill before running the audit.");
+      return;
+    }
+
     setIsSubmitting(true);
     setAnalysisStage(0);
     setAnalysisError("");
@@ -259,18 +265,16 @@ export default function AuditWizard() {
       const auditId = createData.audit_id as string;
       setAuditId(auditId);
 
-      if (files.length > 0) {
-        const uploadFormData = new FormData();
-        files.forEach((file) => uploadFormData.append("files", file));
-        setAnalysisStage(1);
-        const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
-          method: "POST",
-          body: uploadFormData,
-        });
-        const uploadData = await uploadResponse.json();
-        if (!uploadResponse.ok) {
-          throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
-        }
+      const uploadFormData = new FormData();
+      files.forEach((file) => uploadFormData.append("files", file));
+      setAnalysisStage(1);
+      const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
+        method: "POST",
+        body: uploadFormData,
+      });
+      const uploadData = await uploadResponse.json();
+      if (!uploadResponse.ok) {
+        throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
       }
 
       const runResponse = await fetch(`/api/audits/${auditId}/run`, { method: "POST" });
@@ -279,24 +283,17 @@ export default function AuditWizard() {
         throw new Error(runData.error || runData.detail || "Failed to queue audit");
       }
 
-      for (let attempt = 0; attempt < 120; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
-        const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
-        if (!statusResponse.ok) {
-          throw new Error(statusData.detail || "Failed to fetch audit status");
-        }
-
-        setAnalysisStage(stageToIndex[statusData.stage]);
-
-        if (statusData.status === "failed") {
-          throw new Error(statusData.error || "Audit analysis failed");
-        }
-
-        if (statusData.status === "completed" || statusData.status === "needs_review") {
-          break;
-        }
-      }
+      await waitForAudit({
+        getStatus: async () => {
+          const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
+          const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
+          if (!statusResponse.ok) {
+            throw new Error(statusData.detail || "Failed to fetch audit status");
+          }
+          return statusData;
+        },
+        onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
+      });
 
       const resultsResponse = await fetch(`/api/audits/${auditId}/results`, { cache: "no-store" });
       const resultsData = await resultsResponse.json();
