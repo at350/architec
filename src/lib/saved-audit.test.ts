@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { loadSavedAudit, saveAuditId } from "./saved-audit.ts";
+import { forgetRunningAudit, getRunningAuditId, loadSavedAudit, saveAuditId, saveRunningAuditId } from "./saved-audit.ts";
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -59,4 +59,15 @@ test("keeps the audit when the backend is not available", async () => {
 test("continues when the browser blocks storage", async () => {
   saveAuditId("abc", null);
   assert.deepEqual(await loadSavedAudit(null, respondWith(200).fetcher), { kind: "none" });
+});
+
+test("remembers the running audit until it ends, apart from the last results", () => {
+  const storage = memoryStorage();
+  saveAuditId("last", storage);
+  assert.equal(getRunningAuditId(storage), null);
+  saveRunningAuditId("now", storage);
+  assert.equal(getRunningAuditId(storage), "now");
+  forgetRunningAudit(storage);
+  assert.equal(getRunningAuditId(storage), null);
+  assert.equal(storage.items.size, 1);
 });
