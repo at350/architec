@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from typing import Any
 from urllib import error, request
 
 from ..ai_budget import AIBudget
 from .gemini_io import log_gemini_event
+
+logger = logging.getLogger(__name__)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 REQUEST_TIMEOUT_SECONDS = 90
@@ -67,6 +70,8 @@ def generate_content(
             budget.settle(usage_id, input_tokens=0, output_tokens=0)
         body = exc.read().decode("utf-8", errors="replace")
         log_gemini_event(operation, "http_error", model=model, status=exc.code, body_preview=body[:1200])
+        # Only the status, because the answer can repeat text from the bill.
+        logger.warning("Gemini call %s failed with status %d", operation, exc.code)
         raise RuntimeError(body) from exc
     counts = token_counts(parsed)
     if budget is not None and usage_id is not None and counts is not None:

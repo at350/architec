@@ -28,6 +28,10 @@ from .services.weather import WeatherService
 from .usage import DailyLimitReached, VisitorUsage, normalize_visitor
 
 
+# Without this, Python drops all messages below the level WARNING.
+logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
 logger = logging.getLogger("auditai.api")
 
 
