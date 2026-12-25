@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from .config import settings
+
+MEGABYTE = 1024 * 1024
+MAX_JSON_BYTES = MEGABYTE
+
+
+def max_body_bytes(path: str) -> int:
+    if path.endswith("/files"):
+        # One more megabyte for the text that a form puts around each file.
+        return (settings.max_files_per_audit * settings.max_file_mb + 1) * MEGABYTE
+    return MAX_JSON_BYTES
+
+
+class BodyTooLarge(Exception):
+    pass
+
+
+class BodyLimitMiddleware:
+    """Stop a request that is too large while it arrives, before it fills the memory or the disk."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        limit = max_body_bytes(scope["path"])
+        refusal = JSONResponse({"detail": "The request is too large."}, status_code=413)
+        length = dict(scope["headers"]).get(b"content-length", b"")
+        if length.isdigit() and int(length) > limit:
+            await refusal(scope, receive, send)
+            return
+
+        received = 0
+        too_large = False
+        started = False
+
+        async def limited_receive() -> Message:
+            # A request without a content length is counted here.
+            nonlocal received, too_large
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                too_large = True
+                raise BodyTooLarge
+            return message
+
+        async def tracked_send(message: Message) -> None:
+            nonlocal started
+            # The framework can change BodyTooLarge into a different error answer. Send 413 instead.
+            if too_large and not started:
+                return
+            started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracked_send)
+        except BodyTooLarge:
+            pass
+        if too_large and not started:
+            await refusal(scope, receive, send)
