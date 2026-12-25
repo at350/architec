@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import date
-from typing import Iterable
+from typing import Callable
 
 from .ai_budget import AIBudgetReached
 from .analytics.annual import (
@@ -13,7 +13,8 @@ from .analytics.annual import (
     missing_calendar_months,
 )
 from .analytics.anomaly import detect_anomalies
-from .analytics.costs import fill_missing_costs
+from .analytics.costs import electric_gas_price_ratio, fill_missing_costs, fuel_costs
+from .analytics.emissions import electricity_tons, gas_tons, nearest_grid_region
 from .analytics.peer import PeerClusterService
 from .analytics.prism import (
     KWH_TO_KBTU,
@@ -76,28 +77,22 @@ class AuditPipeline:
         self.peer_service = peer_service
 
     def run(self, audit_id: str) -> None:
+        self._run(audit_id, self._read_documents)
+
+    def rerun_from_review(self, audit_id: str) -> None:
+        """Calculate the results again from the readings that the visitor corrected."""
+        self._run(audit_id, self._read_corrected_readings, reviewed=True)
+
+    def _run(
+        self,
+        audit_id: str,
+        read_bills: Callable[[str, list[str]], list[NormalizedUtilityReading]],
+        reviewed: bool = False,
+    ) -> None:
         building = self.repository.get_building(audit_id)
         warnings: list[str] = []
         try:
-            self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
-            documents = self.repository.list_documents(audit_id)
-            if not documents:
-                raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
-            raw_readings = self._extract_documents(documents, warnings)
-            self.repository.save_raw_readings(audit_id, raw_readings)
-
-            self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
-            normalized = self._normalize_readings(raw_readings, warnings)
-            if not normalized:
-                if any(self._is_image_document(document) for document in documents):
-                    raise AuditInputError(
-                        "The audit found no energy data in your images. "
-                        "Use the PDF bills from the website of your utility company."
-                    )
-                raise AuditInputError(
-                    "The audit found no energy data in your files. "
-                    "Make sure that they are electricity or gas bills, and use PDF bills from the website of your utility company."
-                )
+            normalized = read_bills(audit_id, warnings)
             self.repository.save_normalized_readings(audit_id, normalized)
 
             self.repository.update_status(audit_id, status="running", stage="weather", progress=40, warnings=warnings)
@@ -116,7 +111,7 @@ class AuditPipeline:
             anomalies = detect_anomalies(normalized, weather)
             anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
-            annual = build_annual_months(normalized, weather, anomaly_months)
+            annual = build_annual_months(normalized, weather, anomaly_months, electric_gas_price_ratio(normalized))
             self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
             if building.buildingType == "multifamily":
                 warnings.append(
@@ -174,7 +169,7 @@ class AuditPipeline:
             )
             self.repository.save_report(audit_id, report)
 
-            needs_review = any(reading.confidence < 0.55 for reading in normalized)
+            needs_review = not reviewed and any(reading.confidence < 0.55 for reading in normalized)
             self.repository.update_status(
                 audit_id,
                 status="needs_review" if needs_review else "completed",
@@ -192,8 +187,47 @@ class AuditPipeline:
             self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
 
-    def rerun_from_review(self, audit_id: str) -> None:
-        self.run(audit_id)
+    def _read_documents(self, audit_id: str, warnings: list[str]) -> list[NormalizedUtilityReading]:
+        self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
+        documents = self.repository.list_documents(audit_id)
+        if not documents:
+            raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
+        raw_readings = self._extract_documents(documents, warnings)
+        self.repository.save_raw_readings(audit_id, raw_readings)
+
+        self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
+        normalized = self._normalize_readings(raw_readings, warnings)
+        if not normalized:
+            if any(self._is_image_document(document) for document in documents):
+                raise AuditInputError(
+                    "The audit found no energy data in your images. "
+                    "Use the PDF bills from the website of your utility company."
+                )
+            raise AuditInputError(
+                "The audit found no energy data in your files. "
+                "Make sure that they are electricity or gas bills, and use PDF bills from the website of your utility company."
+            )
+        return normalized
+
+    def _read_corrected_readings(self, audit_id: str, warnings: list[str]) -> list[NormalizedUtilityReading]:
+        self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
+        readings = self.repository.list_normalized_readings(audit_id)
+        invalid = [reading.month for reading in readings if not _is_valid_month(reading.month)]
+        if invalid:
+            raise AuditInputError(f"Correct these months, and use the format YYYY-MM: {', '.join(invalid)}.")
+        readings = [
+            reading.model_copy(update={"kwh": max(0, reading.kwh), "therms": max(0, reading.therms), "cost": max(0, reading.cost)})
+            for reading in readings
+            if reading.kwh > 0 or reading.therms > 0
+        ]
+        if not readings:
+            raise AuditInputError("Enter the electricity or gas use for a minimum of one month.")
+        by_month: dict[str, list[NormalizedUtilityReading]] = {}
+        for reading in fill_missing_costs(readings, warnings):
+            by_month.setdefault(reading.month, []).append(reading)
+        normalized = [self._merge_month(by_month[month]) for month in sorted(by_month)]
+        self._add_coverage_warnings(normalized, warnings)
+        return normalized
 
     def _extract_documents(self, documents: list[UploadedDocument], warnings: list[str]) -> list[OCRReading]:
         readings: list[OCRReading] = []
@@ -227,6 +261,8 @@ class AuditPipeline:
                     therms=max(0, round(reading.therms, 2)),
                     peak_kw=round(reading.peak_kw, 2) if reading.peak_kw is not None else None,
                     cost=max(0, round(reading.cost, 2)),
+                    electric_cost=reading.electric_cost,
+                    gas_cost=reading.gas_cost,
                     confidence=reading.confidence,
                     warnings=list(reading.extraction_notes),
                     source_document_ids=[reading.source_document_id],
@@ -257,6 +293,8 @@ class AuditPipeline:
             therms=gas.therms,
             peak_kw=electric.peak_kw,
             cost=round(electric.cost + gas.cost, 2),
+            electric_cost=fuel_costs(electric)[0],
+            gas_cost=fuel_costs(gas)[1],
             confidence=min(electric.confidence, gas.confidence),
             warnings=list(dict.fromkeys(electric.warnings + gas.warnings)),
             source_document_ids=list(dict.fromkeys(electric.source_document_ids + gas.source_document_ids)),
@@ -364,6 +402,7 @@ class AuditPipeline:
         cooling_percent = (cooling_total / max(modeled_energy, 1)) * 100
         load_factor = self._load_factor(readings)
         site_eui = total_energy / max(building.squareFeet, 1)
+        grid_region = nearest_grid_region(building.lat, building.lng)
         excess_cost = max(0.0, (site_eui - peer.median_eui) * building.squareFeet * (total_cost / max(total_energy, 1)))
         annual_savings = min(total_cost * 0.30, excess_cost * 0.40)
 
@@ -389,8 +428,12 @@ class AuditPipeline:
             peerPercentile=peer.percentile,
             clusterLabel=peer.archetype_label,
             climateZone=peer.climate_zone,
+            electricityEmissionsTons=round(electricity_tons(total_electricity, grid_region), 1),
+            gasEmissionsTons=round(gas_tons(total_gas), 1),
+            gridRegion=grid_region,
             anomalyCount=sum(1 for row in monthly_breakdown if row.isAnomaly),
             prism=prism,
+            electricGasPriceRatio=round(electric_gas_price_ratio(readings), 3),
         )
 
     def _load_factor(self, readings: list[NormalizedUtilityReading]) -> float | None:

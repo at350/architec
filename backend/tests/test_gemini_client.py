@@ -22,6 +22,10 @@ def reply(text: str, finish_reason: str = "STOP") -> mock.MagicMock:
     return response
 
 
+def http_error(code: int) -> error.HTTPError:
+    return error.HTTPError("url", code, "", {}, io.BytesIO(f"message {code}".encode()))
+
+
 class GeminiRequestTest(unittest.TestCase):
     def setUp(self) -> None:
         for module in ("ocr", "reasoning"):
@@ -33,6 +37,32 @@ class GeminiRequestTest(unittest.TestCase):
         sent = urlopen.call_args.args[0]
         self.assertNotIn("secret-key", sent.full_url)
         self.assertEqual(sent.get_header("X-goog-api-key"), "secret-key")
+
+    def generate(self, *results) -> tuple[mock.MagicMock, mock.MagicMock, object]:
+        with (
+            mock.patch.object(gemini_client.request, "urlopen", side_effect=results) as urlopen,
+            mock.patch.object(gemini_client.time, "sleep") as sleep,
+        ):
+            try:
+                answer = gemini_client.generate_content(api_key="k", model="m", operation="o", payload={})
+            except Exception as exc:
+                answer = exc
+        return urlopen, sleep, answer
+
+    def test_temporary_error_is_tried_again(self) -> None:
+        urlopen, sleep, answer = self.generate(http_error(503), http_error(429), reply("done"))
+        self.assertEqual(gemini_client.response_text(answer), "done")
+        self.assertEqual((urlopen.call_count, sleep.call_args_list), (3, [mock.call(2), mock.call(10)]))
+
+    def test_error_that_stays_is_reported(self) -> None:
+        urlopen, _, answer = self.generate(*(http_error(503) for _ in range(3)))
+        self.assertEqual((urlopen.call_count, str(answer)), (3, "message 503"))
+
+    def test_other_errors_are_not_tried_again(self) -> None:
+        for error_type in (http_error(400), http_error(403), TimeoutError()):
+            with self.subTest(error=error_type):
+                urlopen, sleep, _ = self.generate(error_type)
+                self.assertEqual((urlopen.call_count, sleep.call_count), (1, 0))
 
     def test_bill_reading_sends_the_key_in_the_header(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -83,7 +113,7 @@ class GeminiRequestTest(unittest.TestCase):
                 gemini_client.response_text(parsed)
 
     def test_http_error_gives_the_response_body(self) -> None:
-        failure = error.HTTPError("https://example.invalid", 429, "Too many", {}, io.BytesIO(b"quota"))
+        failure = error.HTTPError("https://example.invalid", 400, "Bad request", {}, io.BytesIO(b"quota"))
         with mock.patch.object(gemini_client.request, "urlopen", side_effect=failure):
             with self.assertRaisesRegex(RuntimeError, "quota"):
                 gemini_client.generate_content(api_key="k", model="m", operation="o", payload={})
