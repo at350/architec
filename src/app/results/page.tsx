@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BarChart3,
@@ -22,17 +21,19 @@ import {
 
 import { AuditTerminal } from "@/components/site/AuditTerminal";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
 
-export default function ResultsDashboard() {
-  const router = useRouter();
-  const { analysisResults, buildingInfo, peerInsights, anomalies, diagnosticHypotheses, recommendations, auditWarnings } = useAudit();
+export default function ResultsPage() {
+  return (
+    <SavedAuditGate>
+      <ResultsDashboard />
+    </SavedAuditGate>
+  );
+}
 
-  useEffect(() => {
-    if (!analysisResults && typeof window !== "undefined") {
-      router.push("/audit");
-    }
-  }, [analysisResults, router]);
+function ResultsDashboard() {
+  const { analysisResults, buildingInfo, peerInsights, anomalies, diagnosticHypotheses, recommendations, auditWarnings } = useAudit();
 
   const chartData = useMemo(() => {
     if (!analysisResults) {
