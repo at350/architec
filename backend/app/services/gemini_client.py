@@ -26,3 +26,15 @@ def generate_content(*, api_key: str, model: str, operation: str, payload: dict[
         body = exc.read().decode("utf-8", errors="replace")
         log_gemini_event(operation, "http_error", model=model, status=exc.code, body_preview=body[:1200])
         raise RuntimeError(body) from exc
+
+
+def response_text(parsed: dict[str, Any]) -> str:
+    """Get the answer text. An answer that stopped early, such as at the token limit, is an error."""
+    try:
+        candidate = parsed["candidates"][0]
+        finish_reason = candidate.get("finishReason", "STOP")
+        if finish_reason != "STOP":
+            raise RuntimeError(f"Gemini stopped before the answer was complete: {finish_reason}")
+        return candidate["content"]["parts"][0]["text"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError(f"Unexpected Gemini response payload: {parsed}") from exc
