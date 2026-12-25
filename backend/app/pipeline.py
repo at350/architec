@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Callable
 
@@ -49,6 +50,9 @@ HIGHEST_USUAL_EUI = 460.0
 
 HOURS_PER_MONTH = 730
 
+# For all audits together. More requests at the same time can reach the request limit of Gemini.
+MAX_BILLS_AT_THE_SAME_TIME = 4
+
 
 class AuditInputError(RuntimeError):
     """The audit cannot use what the visitor sent. The visitor sees this text."""
@@ -73,6 +77,7 @@ class AuditPipeline:
         self.weather_service = weather_service
         self.reasoning_service = reasoning_service
         self.peer_service = peer_service
+        self._bill_readers = ThreadPoolExecutor(MAX_BILLS_AT_THE_SAME_TIME, thread_name_prefix="bill-reader")
 
     def run(self, audit_id: str) -> None:
         self._run(audit_id, self._read_documents)
@@ -230,14 +235,25 @@ class AuditPipeline:
     def _extract_documents(self, documents: list[UploadedDocument], warnings: list[str]) -> list[OCRReading]:
         readings: list[OCRReading] = []
         unread: list[str] = []
-        for document in documents:
-            valid = [reading for reading in self.ocr_service.extract(document).readings if _is_valid_month(reading.month)]
+        for document, result in zip(documents, self._read_bills(documents)):
+            valid = [reading for reading in result.readings if _is_valid_month(reading.month)]
             if not valid:
                 unread.append(document.filename)
             readings.extend(valid)
         if unread:
             warnings.append(f"No energy data could be read from {', '.join(unread)}. The results do not include these files.")
         return readings
+
+    def _read_bills(self, documents: list[UploadedDocument]) -> list[OCRDocumentResult]:
+        """Read several bills at the same time. The results are in the sequence of the documents."""
+        futures = [self._bill_readers.submit(self.ocr_service.extract, document) for document in documents]
+        try:
+            return [future.result() for future in futures]
+        except Exception:
+            # The audit stops, so do not pay for the bills that are still in the queue.
+            for future in futures:
+                future.cancel()
+            raise
 
     def _restore_file(self, document: UploadedDocument) -> UploadedDocument:
         try:
