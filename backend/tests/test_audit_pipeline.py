@@ -137,6 +137,7 @@ class AuditPipelineTests(unittest.TestCase):
         repository = MagicMock()
         repository.get_building.return_value = make_building()
         repository.list_documents.return_value = [MagicMock(mime_type="image/png", filename="bill.png")]
+        repository.storage_service.restore_file.side_effect = lambda document: document
         pipeline = AuditPipeline(repository, ocr, MagicMock(), MagicMock(), MagicMock())
         with self.assertRaises(error):
             pipeline.run("audit-1")
