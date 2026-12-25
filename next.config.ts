@@ -1,8 +1,7 @@
 import type { NextConfig } from "next";
 
 const securityHeaders = [
-  // No other site can show Architec in a frame and trick a visitor into a click.
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+  // src/proxy.ts sets the Content-Security-Policy of the pages.
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
