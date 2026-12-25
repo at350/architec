@@ -18,7 +18,8 @@ function renderInline(text: string): ReactNode[] {
 function renderBlock(block: ReportBlock): ReactNode {
   switch (block.kind) {
     case "heading": {
-      const Tag = (["h1", "h2", "h3"] as const)[block.level - 1];
+      // The page has the title (h1) and the name of this section (h2).
+      const Tag = (["h3", "h4", "h5"] as const)[block.level - 1];
       return <Tag>{renderInline(block.text)}</Tag>;
     }
     case "bullets":
