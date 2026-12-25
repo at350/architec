@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import timedelta
@@ -24,6 +25,9 @@ from .services.reasoning import ReasoningService
 from .storage import DocumentStorageService
 from .services.weather import WeatherService
 from .usage import DailyLimitReached, VisitorUsage, normalize_visitor
+
+
+logger = logging.getLogger("auditai.api")
 
 
 @asynccontextmanager
@@ -184,7 +188,7 @@ def save_uploads(audit_id: str, files: list[UploadFile]) -> dict[str, object]:
         if file_type is None:
             raise HTTPException(
                 status_code=415,
-                detail=f"{upload.filename} is not a PDF, PNG, JPEG or WebP file. Upload your bills in one of these formats.",
+                detail=f"{upload.filename} is not a PDF, PNG, JPEG, WebP or HEIC file. Upload your bills in one of these formats.",
             )
         file_types.append(file_type)
     uploaded = []
@@ -227,6 +231,18 @@ def audit_results(audit_id: str):
         return repository.get_results(audit_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@audit_router.delete("", status_code=204)
+def delete_audit(audit_id: str) -> None:
+    status = repository.get_status(audit_id)
+    if queue.is_running(audit_id) or status.status == "running" or status.stage == "queued":
+        raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then delete it.")
+    try:
+        repository.delete_audit(audit_id)
+    except (OSError, RuntimeError) as exc:
+        logger.exception("Audit %s could not be deleted", audit_id)
+        raise HTTPException(status_code=503, detail="The audit could not be deleted. Try again in a few minutes.") from exc
 
 
 @audit_router.post("/readings/review")
