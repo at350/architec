@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAudit } from "@/context/AuditContext";
@@ -34,7 +33,6 @@ const DEFAULT_ROOF_CALIBRATION = {
 };
 
 export default function Audit3DView() {
-  const router = useRouter();
   const { analysisResults, auditId, buildingInfo } = useAudit();
   const [data, setData] = useState<VisualizationSceneResponse | null>(null);
   const [error, setError] = useState("");
@@ -43,12 +41,6 @@ export default function Audit3DView() {
   const overlay = "solar" as VisualizationOverlayMode;
   const month = 0;
   const particlesEnabled = true;
-
-  useEffect(() => {
-    if (!analysisResults || !auditId) {
-      router.push("/audit");
-    }
-  }, [analysisResults, auditId, router]);
 
   useEffect(() => {
     if (!auditId) {
