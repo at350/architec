@@ -90,6 +90,16 @@ test("sends a maximum of one Nominatim search each second, and refuses a long qu
   await assert.rejects(search("e", true), GeocoderUnavailableError);
 });
 
+test("does not try Photon again for one minute after it fails", async () => {
+  const { search, requests, clock } = setup({ nominatim: nominatimAnswer });
+  await search("a", true);
+  await search("b", true);
+  assert.deepEqual(requests.map((request) => request.host), ["photon.test", "nominatim.test", "nominatim.test"]);
+  clock.time += 60_000;
+  await search("c", true);
+  assert.equal(requests[3].host, "photon.test");
+});
+
 test("reports an error when no service answers, also with Nominatim off", async () => {
   await assert.rejects(setup({}).search("tech", true), GeocoderUnavailableError);
   const { search, requests } = setup({}, { nominatimUrl: "" });

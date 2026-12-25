@@ -120,6 +120,7 @@ export default function AuditWizard() {
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
   const skipNextAutocompleteRef = useRef(false);
+  const cancelAutocompleteRef = useRef<() => void>(() => {});
 
   const stageToIndex: Record<AuditStatus["stage"], number> = {
     created: 0,
@@ -185,14 +186,12 @@ export default function AuditWizard() {
         setIsSearchingLocation(true);
         const features = await searchLocations(query, false, controller.signal);
         setLocationSuggestions(features);
-        setLocationError(features.length === 0 ? "No matching addresses found yet. Try a full street address." : "");
-      } catch (error) {
-        if (controller.signal.aborted) {
-          return;
+        setLocationError("");
+      } catch {
+        // The button searches one more service, so a failure here is not an error for the visitor.
+        if (!controller.signal.aborted) {
+          setLocationSuggestions([]);
         }
-
-        setLocationSuggestions([]);
-        setLocationError(error instanceof Error ? error.message : "Location search failed");
       } finally {
         if (!controller.signal.aborted) {
           setIsSearchingLocation(false);
@@ -200,10 +199,12 @@ export default function AuditWizard() {
       }
     }, 400);
 
-    return () => {
+    const cancel = () => {
       controller.abort();
       window.clearTimeout(timeoutId);
     };
+    cancelAutocompleteRef.current = cancel;
+    return cancel;
   }, [addressSearch]);
 
   const handleGeocode = async (event: React.FormEvent) => {
@@ -211,6 +212,9 @@ export default function AuditWizard() {
     if (!addressSearch.trim()) {
       return;
     }
+
+    // A late answer to the typed text must not replace the answer to the button.
+    cancelAutocompleteRef.current();
 
     try {
       setLocationError("");

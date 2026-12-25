@@ -47,6 +47,8 @@ const CACHE_LIMIT = 500;
 // The Nominatim policy permits one request each second for the full site.
 const NOMINATIM_INTERVAL_MS = 1_100;
 const NOMINATIM_MAX_WAIT_MS = 4_000;
+// After a Photon failure, do not make each visitor wait for it again.
+const PHOTON_PAUSE_MS = 60_000;
 
 export class GeocoderUnavailableError extends Error {}
 
@@ -113,6 +115,7 @@ export function createGeocoder(
 ) {
   const cache = new Map<string, { expires: number; features: LocationFeature[] }>();
   let nextNominatimTime = 0;
+  let photonPauseEnd = 0;
 
   async function getJson(url: URL) {
     const response = await fetcher(url, {
@@ -144,12 +147,21 @@ export function createGeocoder(
   }
 
   async function searchPhoton(query: string) {
+    if (now() < photonPauseEnd) {
+      throw new Error("Photon failed less than one minute ago");
+    }
     const url = new URL(settings.photonUrl);
     url.searchParams.set("q", query);
     url.searchParams.set("limit", String(RESULT_LIMIT));
     url.searchParams.set("lang", "en");
     url.searchParams.set("countrycode", "US");
-    return parsePhoton(await getJson(url));
+    try {
+      return parsePhoton(await getJson(url));
+    } catch (error) {
+      console.error("Photon address search failed:", error);
+      photonPauseEnd = now() + PHOTON_PAUSE_MS;
+      throw error;
+    }
   }
 
   async function searchNominatim(query: string) {
@@ -184,7 +196,6 @@ export function createGeocoder(
         return features;
       }
     } catch (error) {
-      console.error("Photon address search failed:", error);
       failure = error;
     }
 
