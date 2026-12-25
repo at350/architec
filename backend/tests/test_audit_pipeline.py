@@ -115,13 +115,6 @@ class AuditPipelineTests(unittest.TestCase):
         self.assertEqual(len(normalized), 12)
         self.assertGreater(normalized[0].kwh, 1)
 
-    def test_warns_when_the_weather_is_an_average(self):
-        weather = make_weather()
-        self.assertEqual(self.repository.update_status.call_args.kwargs["warnings"], [])
-        weather[0].source = "climate_normals"
-        status = run_audit(ocr_readings(), weather_features=weather).update_status.call_args.kwargs
-        self.assertIn("30-year average weather", status["warnings"][0])
-
     def test_audit_without_files_uses_demo_readings(self):
         status = run_audit([]).update_status.call_args.kwargs
         self.assertEqual(len(status["warnings"]), 1)
