@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { describeWeatherFit, formatEmissions } from "./format.ts";
+import { describeSourceEnergy, describeWeatherFit, formatEmissions } from "./format.ts";
 
 test("shows the emissions of electricity and gas", () => {
   assert.equal(
@@ -22,4 +22,11 @@ test("describes how well the weather model agrees with the bills", () => {
   assert.match(describeWeatherFit(0.4, []), /40% different from the bills, so the heating and cooling results are less accurate/);
   assert.match(describeWeatherFit(0.06, ["2025-04"]), /^Look at April 2025\. .* In the other months, the weather model agrees/);
   assert.equal(describeWeatherFit(undefined, []), "The audit found no unusual months.");
+});
+
+test("compares the source energy with similar buildings", () => {
+  assert.match(describeSourceEnergy(360, 112.1) ?? "", /uses 3\.2 times the energy of a typical similar building\.$/);
+  assert.match(describeSourceEnergy(80, 100) ?? "", /uses 20% less energy than a typical/);
+  assert.match(describeSourceEnergy(102, 100) ?? "", /uses about the same energy as a typical/);
+  assert.equal(describeSourceEnergy(undefined, undefined), null);
 });

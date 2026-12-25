@@ -37,6 +37,21 @@ export function describeWeatherFit(difference: number | null | undefined, unusua
     : `${months}${subject} weather model agrees with the bills. The typical difference is ${percent}%.`;
 }
 
+/** Compares source energy, or returns null for audits from before this comparison. */
+export function describeSourceEnergy(sourceEUI: number | null | undefined, median: number | null | undefined) {
+  if (!sourceEUI || !median) {
+    return null;
+  }
+  const difference = Math.round((sourceEUI / median - 1) * 100);
+  const result =
+    Math.abs(difference) < 5
+      ? "about the same energy as"
+      : difference >= 100
+        ? `${(sourceEUI / median).toFixed(1)} times the energy of`
+        : `${Math.abs(difference)}% ${difference > 0 ? "more" : "less"} energy than`;
+  return `With the losses at power plants included, this building uses ${result} a typical similar building.`;
+}
+
 /** 1st, 2nd, 3rd, 11th. */
 export function formatOrdinal(value: number) {
   const rounded = Math.round(value);
