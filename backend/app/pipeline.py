@@ -344,12 +344,13 @@ class AuditPipeline:
         heating_total = electric_heating + gas_heating
         cooling_total = electric_cooling
         assigned_total = baseload_total + heating_total + cooling_total
-        residual = max(0.0, total_energy - assigned_total)
-        baseload_total += residual
+        # The model does not include unusual months, so the shares must not include them.
+        modeled_energy = electric_actual + gas_actual
+        baseload_total += max(0.0, modeled_energy - assigned_total)
 
-        baseload_percent = (baseload_total / max(total_energy, 1)) * 100
-        heating_percent = (heating_total / max(total_energy, 1)) * 100
-        cooling_percent = (cooling_total / max(total_energy, 1)) * 100
+        baseload_percent = (baseload_total / max(modeled_energy, 1)) * 100
+        heating_percent = (heating_total / max(modeled_energy, 1)) * 100
+        cooling_percent = (cooling_total / max(modeled_energy, 1)) * 100
         load_factor = self._load_factor(readings)
         site_eui = total_energy / max(building.squareFeet, 1)
         excess_cost = max(0.0, (site_eui - peer.median_eui) * building.squareFeet * (total_cost / max(total_energy, 1)))
@@ -369,7 +370,7 @@ class AuditPipeline:
             peakMonth=peak.label,
             lowestMonth=low.label,
             seasonalVariation=round(seasonal_variation, 2),
-            estimatedBaseload=round(baseload_total / 12, 2),
+            estimatedBaseload=round(baseload_total / max(len(modeled_months), 1), 2),
             heatingPercent=round(max(0.0, heating_percent), 1),
             coolingPercent=round(max(0.0, cooling_percent), 1),
             baseloadPercent=round(max(0.0, baseload_percent), 1),
