@@ -29,6 +29,11 @@ from .schemas import (
 from .storage import DocumentStorageService
 
 
+# Longer than some missed heartbeats of the job queue.
+INTERRUPTED_AFTER = timedelta(seconds=90)
+INTERRUPTED_MESSAGE = "The server restarted and stopped this audit. Start the audit again."
+
+
 def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -198,7 +203,24 @@ class AuditRepository:
         )
         self.conn.commit()
 
+    def keep_alive(self, audit_ids: list[str]) -> None:
+        """Record that this server still has these audits in its job queue."""
+        for audit_id in audit_ids:
+            self.conn.execute(
+                "UPDATE audit_run SET updated_at = ? WHERE audit_id = ? AND status IN ('pending', 'running')",
+                (now_iso(), audit_id),
+            )
+        self.conn.commit()
+
     def get_status(self, audit_id: str) -> AuditStatusResponse:
+        status = self._read_status(audit_id)
+        in_queue = status.status == "running" or status.stage == "queued"
+        if in_queue and datetime.now(UTC) - status.updated_at > INTERRUPTED_AFTER:
+            self.update_status(audit_id, status="failed", stage="failed", progress=100, error=INTERRUPTED_MESSAGE)
+            return self._read_status(audit_id)
+        return status
+
+    def _read_status(self, audit_id: str) -> AuditStatusResponse:
         row = self.conn.execute("SELECT * FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
         if row is None:
             raise KeyError(f"Unknown audit_id {audit_id}")

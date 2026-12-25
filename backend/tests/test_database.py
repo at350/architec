@@ -12,7 +12,9 @@ from backend.tests.factories import make_building, make_readings, make_weather
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
 
 
-class SqliteDatabaseTest(unittest.TestCase):
+class DatabaseTestCase(unittest.TestCase):
+    """A repository on an empty database."""
+
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -27,6 +29,8 @@ class SqliteDatabaseTest(unittest.TestCase):
         self.addCleanup(conn.close)
         return conn
 
+
+class SqliteDatabaseTest(DatabaseTestCase):
     def run_in_threads(self, targets) -> list[Exception]:
         errors = []
 
