@@ -1,8 +1,10 @@
 import unittest
 from datetime import date, timedelta
-from unittest.mock import patch
+from io import BytesIO
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
-from backend.app.services.weather import WeatherService
+from backend.app.services.weather import RequestPace, WeatherService
 from backend.tests.factories import make_building
 
 STATION = {"id": "GHCND:USW00094846", "name": "O'Hare", "latitude": 41.96, "longitude": -87.93, "datacoverage": 1}
@@ -84,6 +86,37 @@ class NoaaTests(unittest.TestCase):
 
         self.assertEqual(monthly_weather(fail, ["2025-01"])[0].source, "climate_normals")
         self.assertEqual(len(calls), 3)
+
+
+class RequestLimitTests(unittest.TestCase):
+    def request(self, answers):
+        with (
+            patch("backend.app.services.weather.request.urlopen", side_effect=answers) as urlopen,
+            patch("backend.app.services.weather.time.sleep"),
+        ):
+            return WeatherService("token")._request_noaa_json("/data", {}), urlopen.call_count
+
+    def refusal(self):
+        return HTTPError("https://example.invalid", 429, "Too many requests", {}, BytesIO(b"limit"))
+
+    def test_tries_again_when_noaa_refuses_too_many_requests(self):
+        answer = MagicMock()
+        answer.__enter__.return_value.read.return_value = b'{"results": []}'
+        self.assertEqual(self.request([self.refusal(), answer]), ({"results": []}, 2))
+
+    def test_stops_after_three_refusals(self):
+        with self.assertRaisesRegex(RuntimeError, "limit"):
+            self.request([self.refusal() for _ in range(3)])
+
+    def test_keeps_time_between_requests(self):
+        pace = RequestPace(0.25)
+        with (
+            patch("backend.app.services.weather.time.monotonic", return_value=100.0),
+            patch("backend.app.services.weather.time.sleep") as sleep,
+        ):
+            for _ in range(3):
+                pace.wait()
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [0.25, 0.5])
 
 
 if __name__ == "__main__":

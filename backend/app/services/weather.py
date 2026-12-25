@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import calendar
 import json
+import time
 from datetime import date, datetime
 from math import cos, radians
+from threading import Lock
 from urllib import error, parse, request
 
 from ..analytics.climate import distance_km, nearest_climate_normals
@@ -18,6 +20,9 @@ NOAA_MAX_RADIUS_KM = 50.0
 NOAA_MAX_STATIONS = 10
 NOAA_MAX_FAILED_REQUESTS = 3
 NOAA_REQUEST_TIMEOUT_SECONDS = 8
+NOAA_MAX_ATTEMPTS = 3
+# NOAA refuses more than five requests in one second for each token.
+NOAA_MIN_INTERVAL_SECONDS = 0.25
 # With fewer measured days, the month average is not reliable.
 MIN_DAYS_PER_MONTH = 20
 
@@ -245,13 +250,40 @@ class WeatherService:
             f"{NOAA_CDO_BASE_URL}{path}?{query}",
             headers={"token": self.noaa_api_token},
         )
-        try:
-            with request.urlopen(req, timeout=NOAA_REQUEST_TIMEOUT_SECONDS) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except error.HTTPError as exc:
-            raise RuntimeError(exc.read().decode("utf-8")) from exc
-        except Exception as exc:
-            raise RuntimeError(str(exc)) from exc
+        for attempt in range(NOAA_MAX_ATTEMPTS):
+            _request_pace.wait()
+            try:
+                with request.urlopen(req, timeout=NOAA_REQUEST_TIMEOUT_SECONDS) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except error.HTTPError as exc:
+                if exc.code == 429 and attempt < NOAA_MAX_ATTEMPTS - 1:
+                    # A different server process can use the same token.
+                    time.sleep(1)
+                    continue
+                raise RuntimeError(exc.read().decode("utf-8")) from exc
+            except Exception as exc:
+                raise RuntimeError(str(exc)) from exc
+        raise RuntimeError("NOAA did not answer")
+
+
+class RequestPace:
+    """Keep a minimum time between requests, also when more than one audit runs."""
+
+    def __init__(self, interval_seconds: float) -> None:
+        self.interval_seconds = interval_seconds
+        self._lock = Lock()
+        self._next_start = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            start = max(now, self._next_start)
+            self._next_start = start + self.interval_seconds
+        if start > now:
+            time.sleep(start - now)
+
+
+_request_pace = RequestPace(NOAA_MIN_INTERVAL_SECONDS)
 
 
 def _split_by_year(months: list[str]) -> list[list[str]]:
