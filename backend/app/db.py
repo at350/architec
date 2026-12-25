@@ -34,6 +34,15 @@ def init_db(conn: sqlite3.Connection) -> None:
           updated_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS api_usage (
+          usage_id TEXT PRIMARY KEY,
+          model TEXT NOT NULL,
+          input_tokens INTEGER NOT NULL,
+          output_tokens INTEGER NOT NULL,
+          cost_usd DOUBLE PRECISION NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS uploaded_document (
           document_id TEXT PRIMARY KEY,
           audit_id TEXT NOT NULL,

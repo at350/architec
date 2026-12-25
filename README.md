@@ -56,6 +56,13 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    # Add other keys as needed for Solar and NOAA
    ```
 
+   The backend stops AI calls when their cost in a calendar month reaches $50. Audits then use the calculated report, but they cannot read scanned bills. If you change the model, change the prices also.
+   ```bash
+   AUDITAI_MONTHLY_AI_LIMIT_USD=50
+   AUDITAI_AI_INPUT_USD_PER_MILLION=1.50
+   AUDITAI_AI_OUTPUT_USD_PER_MILLION=7.50
+   ```
+
    To keep uploaded bills in Supabase Storage, also set these variables for the backend. Without them, bills stay on the backend's disk.
    ```bash
    SUPABASE_URL=https://your-project.supabase.co
