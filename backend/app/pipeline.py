@@ -36,6 +36,9 @@ from .services.reasoning import ReasoningService
 from .services.weather import WeatherService
 
 
+HOURS_PER_MONTH = 730
+
+
 class AuditPipeline:
     def __init__(
         self,
@@ -325,9 +328,7 @@ class AuditPipeline:
         baseload_percent = (baseload_total / max(total_energy, 1)) * 100
         heating_percent = (heating_total / max(total_energy, 1)) * 100
         cooling_percent = (cooling_total / max(total_energy, 1)) * 100
-        peak_kw_values = [reading.peak_kw for reading in readings if reading.peak_kw is not None]
-        avg_demand = sum(reading.kwh for reading in readings) / max(len(readings) * 730, 1)
-        load_factor = avg_demand / max(max(peak_kw_values), 1) if peak_kw_values else None
+        load_factor = self._load_factor(readings)
         site_eui = total_energy / max(building.squareFeet, 1)
         excess_cost = max(0.0, (site_eui - peer.median_eui) * building.squareFeet * (total_cost / max(total_energy, 1)))
         annual_savings = min(total_cost * 0.30, excess_cost * 0.40)
@@ -357,6 +358,16 @@ class AuditPipeline:
             anomalyCount=sum(1 for row in monthly_breakdown if row.isAnomaly),
             prism=prism,
         )
+
+    def _load_factor(self, readings: list[NormalizedUtilityReading]) -> float | None:
+        """Average demand divided by peak demand, from the months that have a peak demand."""
+        measured = [reading for reading in readings if reading.peak_kw]
+        if not measured:
+            return None
+        average_kw = sum(reading.kwh for reading in measured) / (len(measured) * HOURS_PER_MONTH)
+        load_factor = average_kw / max(reading.peak_kw for reading in measured)
+        # A peak below the average is impossible, so the value on the bill is a different one, or was read wrongly.
+        return load_factor if 0 < load_factor <= 1 else None
 
     def _scale_components_to_total(
         self,
