@@ -2,19 +2,19 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Map, { Marker } from "react-map-gl/mapbox";
-import "mapbox-gl/dist/mapbox-gl.css";
+import Map, { Marker } from "@vis.gl/react-maplibre";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { Check } from "lucide-react";
 
 import { useAudit } from "@/context/AuditContext";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
+import { MapUnavailable } from "@/components/visualization/MapUnavailable";
+import { MAP_STYLE_LIGHT } from "@/lib/map-config";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
-
-const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
 
@@ -82,12 +82,14 @@ export default function AuditWizard() {
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
   const [locationError, setLocationError] = useState("");
+  const [mapFailed, setMapFailed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
   const [showStepError, setShowStepError] = useState(false);
   const skipNextAutocompleteRef = useRef(false);
+  const cancelAutocompleteRef = useRef<() => void>(() => {});
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const suggestionListRef = useRef<HTMLUListElement>(null);
@@ -107,8 +109,10 @@ export default function AuditWizard() {
     failed: 4,
   };
 
-  const searchLocations = async (query: string, signal?: AbortSignal) => {
-    const response = await fetch(`/api/geocode?query=${encodeURIComponent(query)}`, {
+  // `submitted`: the visitor pushed the button. Some search services do not permit searches during typing.
+  const searchLocations = async (query: string, submitted: boolean, signal?: AbortSignal) => {
+    const parameters = new URLSearchParams({ query, ...(submitted && { submitted: "1" }) });
+    const response = await fetch(`/api/geocode?${parameters}`, {
       signal,
       cache: "no-store",
     });
@@ -151,28 +155,21 @@ export default function AuditWizard() {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(async () => {
       try {
-        setIsSearchingLocation(true);
-        const features = await searchLocations(query, controller.signal);
-        setLocationSuggestions(features);
-        setLocationError(features.length === 0 ? "No address found. Type the street number, the street, and the city." : "");
-      } catch (error) {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setLocationSuggestions([]);
-        setLocationError(error instanceof Error ? error.message : "Location search failed");
-      } finally {
+        setLocationSuggestions(await searchLocations(query, false, controller.signal));
+      } catch {
+        // The button searches one more service, so a failure here is not an error for the visitor.
         if (!controller.signal.aborted) {
-          setIsSearchingLocation(false);
+          setLocationSuggestions([]);
         }
       }
-    }, 250);
+    }, 400);
 
-    return () => {
+    const cancel = () => {
       controller.abort();
       window.clearTimeout(timeoutId);
     };
+    cancelAutocompleteRef.current = cancel;
+    return cancel;
   }, [addressSearch]);
 
   const handleGeocode = async (event: React.FormEvent) => {
@@ -181,10 +178,13 @@ export default function AuditWizard() {
       return;
     }
 
+    // A late answer to the typed text must not replace the answer to the button.
+    cancelAutocompleteRef.current();
+
     try {
       setLocationError("");
       setIsSearchingLocation(true);
-      const features = await searchLocations(addressSearch.trim());
+      const features = await searchLocations(addressSearch.trim(), true);
 
       if (features.length === 1) {
         selectLocation(features[0]);
@@ -388,7 +388,7 @@ export default function AuditWizard() {
           {activeStep === 0 && (
             <div className="mt-4" onKeyDown={handleSuggestionKeys}>
               <p className="max-w-xl text-lg text-body">
-                Type the street address or the name of the building, then select it in the list.
+                Type the street address or the name of the building, then push Search and select it in the list.
               </p>
 
               <form onSubmit={handleGeocode} className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -444,6 +444,13 @@ export default function AuditWizard() {
                 </ul>
               )}
 
+              <p className="mt-3 text-sm text-body">
+                Address data ©{" "}
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+                  OpenStreetMap contributors
+                </a>
+              </p>
+
               {locationError && (
                 <p role="status" className="mt-3 text-heat-text">
                   {locationError}
@@ -452,23 +459,29 @@ export default function AuditWizard() {
 
               {buildingInfo.lat !== 0 && (
                 <div className="panel mt-6 overflow-hidden">
-                  {MAPBOX_TOKEN && (
-                    <div className="h-80">
-                      <Map
-                        key={`${buildingInfo.lng},${buildingInfo.lat}`}
-                        mapboxAccessToken={MAPBOX_TOKEN}
-                        initialViewState={{
-                          longitude: buildingInfo.lng,
-                          latitude: buildingInfo.lat,
-                          zoom: 16,
-                          pitch: 42,
-                        }}
-                        mapStyle="mapbox://styles/mapbox/light-v11"
-                      >
-                        <Marker longitude={buildingInfo.lng} latitude={buildingInfo.lat} color="#ff5b1f" />
-                      </Map>
-                    </div>
-                  )}
+                  <div className="relative h-80">
+                    <Map
+                      key={`${buildingInfo.lng},${buildingInfo.lat}`}
+                      initialViewState={{
+                        longitude: buildingInfo.lng,
+                        latitude: buildingInfo.lat,
+                        zoom: 16,
+                        pitch: 42,
+                      }}
+                      mapStyle={MAP_STYLE_LIGHT}
+                      onLoad={() => setMapFailed(false)}
+                      onError={(event) => {
+                        console.error("Map error:", event.error);
+                        // One missing tile is not a problem. A style that did not load is.
+                        if (!event.target.isStyleLoaded()) {
+                          setMapFailed(true);
+                        }
+                      }}
+                    >
+                      <Marker longitude={buildingInfo.lng} latitude={buildingInfo.lat} color="#ff5b1f" />
+                    </Map>
+                    {mapFailed && <MapUnavailable />}
+                  </div>
                   <p className="flex items-center gap-3 p-4">
                     <Check className="h-5 w-5 shrink-0" aria-hidden />
                     <span>
