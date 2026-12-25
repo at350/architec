@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib import error, parse, request
+
+logger = logging.getLogger(__name__)
+
+# The visitor gets this text. The details, which name the storage service, go only to the server log.
+NO_BACKUP_WARNING = "The backup copy of this file could not be saved. The audit can continue."
 
 
 def _safe_filename(filename: str) -> str:
@@ -46,10 +52,11 @@ class DocumentStorageService:
         if not self.supabase_url:
             return StoredUpload(local_path=local_path, storage_provider="local")
         if not self.supabase_service_role_key:
+            logger.warning("Supabase upload skipped; SUPABASE_SERVICE_ROLE_KEY is not set. Local copy retained.")
             return StoredUpload(
                 local_path=local_path,
                 storage_provider="local",
-                warnings=["Supabase upload skipped; SUPABASE_SERVICE_ROLE_KEY is not set. Local copy retained."],
+                warnings=[NO_BACKUP_WARNING],
             )
 
         object_path = f"{audit_id}/{stored_name}"
@@ -62,8 +69,9 @@ class DocumentStorageService:
                 storage_bucket=self.supabase_storage_bucket,
                 storage_object_path=object_path,
             )
-        except Exception as exc:
-            warnings.append(f"Supabase upload failed; local copy retained. {exc}")
+        except Exception:
+            logger.exception("Supabase upload failed for document %s; local copy retained", document_id)
+            warnings.append(NO_BACKUP_WARNING)
             return StoredUpload(
                 local_path=local_path,
                 storage_provider="local",
