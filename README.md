@@ -65,6 +65,8 @@ To change the code, use the steps below. They show each change immediately.
    GEMINI_API_KEY=your_key
    NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
    # Add other keys as needed, such as NOAA_API_TOKEN
+   # On a public site, set its address before the build, for the preview image of shared links:
+   # SITE_URL=https://your-domain
    ```
 
    The backend stops AI calls when their cost in a calendar month reaches $50. Audits then use the calculated report, but they cannot read scanned bills. If you change the model, change the prices also.
@@ -158,6 +160,9 @@ npm test
 npm run build
 .venv/bin/pip install -r backend/requirements-dev.txt
 npm run backend:test
+# A full audit in a browser. It uses the last build, and no service on the internet.
+npx playwright install chromium
+npm run test:browser
 ```
 
 To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.

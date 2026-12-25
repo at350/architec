@@ -7,6 +7,8 @@ const TYPES_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
 };
 
 export const ACCEPTED_TYPES = [...new Set(Object.values(TYPES_BY_EXTENSION))];
@@ -48,7 +50,7 @@ export function addBillFiles(current: File[], incoming: File[], maxFiles: number
 
   const messages: string[] = [];
   if (wrongType.length > 0) {
-    messages.push(`Not added: ${wrongType.join(", ")}. Use PDF, PNG, JPG, or WebP files.`);
+    messages.push(`Not added: ${wrongType.join(", ")}. Use PDF, PNG, JPG, WebP, or HEIC files.`);
   }
   if (tooLarge.length > 0) {
     messages.push(`Not added: ${tooLarge.join(", ")}. Each file can have ${MAX_FILE_MB} MB at most.`);

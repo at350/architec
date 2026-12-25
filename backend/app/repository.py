@@ -114,7 +114,7 @@ class AuditRepository:
         now = datetime.now(UTC)
         rows = self.conn.execute(
             """
-            SELECT audit_id, building_id FROM audit_run
+            SELECT audit_id FROM audit_run
             WHERE created_at < ? AND NOT ((status = 'running' OR stage = 'queued') AND updated_at > ?)
             """,
             ((now - age).isoformat(), (now - INTERRUPTED_AFTER).isoformat()),
@@ -122,19 +122,23 @@ class AuditRepository:
         deleted = 0
         for row in rows:
             try:
-                self._delete_audit(row["audit_id"], row["building_id"])
+                self.delete_audit(row["audit_id"])
                 deleted += 1
             except Exception:
                 # The rows stay, so the next cleanup tries again.
                 logger.exception("Could not delete the old audit %s", row["audit_id"])
         return deleted
 
-    def _delete_audit(self, audit_id: str, building_id: str) -> None:
-        # Files first, because only the rows tell where the files are.
+    def delete_audit(self, audit_id: str) -> None:
+        """Delete the bills, the readings, the results and the building of an audit."""
+        row = self.conn.execute("SELECT building_id FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
+        if row is None:
+            return
+        # Files first, because only the rows tell where the files are. If this fails, the visitor can try again.
         self.storage_service.delete_audit_files(audit_id, self.list_documents(audit_id))
         for table in AUDIT_TABLES:
             self.conn.execute(f"DELETE FROM {table} WHERE audit_id = ?", (audit_id,))
-        self.conn.execute("DELETE FROM building_profile WHERE building_id = ?", (building_id,))
+        self.conn.execute("DELETE FROM building_profile WHERE building_id = ?", (row["building_id"],))
         self.conn.commit()
 
     def save_uploaded_bytes(self, audit_id: str, filename: str, mime_type: str, content: bytes) -> UploadedDocument:
