@@ -9,6 +9,7 @@ export function Navbar() {
   const pathname = usePathname();
   const { analysisResults } = useAudit();
   const onHome = pathname === "/";
+  const showResults = analysisResults !== null && !pathname.startsWith("/results");
 
   return (
     <header
@@ -27,13 +28,21 @@ export function Navbar() {
           <Link href="/results?demo=1" className="hidden hover:underline hover:underline-offset-4 sm:block">
             Sample audit
           </Link>
-          {analysisResults && !pathname.startsWith("/results") && (
-            <Link href="/results" className="hover:underline hover:underline-offset-4">
+          {showResults && (
+            <Link href="/results" className="whitespace-nowrap hover:underline hover:underline-offset-4">
               Your results
             </Link>
           )}
           {pathname !== "/audit" && (
-            <Link href="/audit" className={onHome ? "btn-secondary min-h-10 py-2" : "btn-primary min-h-10 py-2"}>
+            <Link
+              href="/audit"
+              className={[
+                onHome ? "btn-secondary" : "btn-primary",
+                "min-h-10 whitespace-nowrap py-2",
+                // A phone has no space for both links.
+                showResults ? "max-sm:hidden" : "",
+              ].join(" ")}
+            >
               Start an audit
             </Link>
           )}
