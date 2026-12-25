@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, ReactNode } from "react";
+import React, { createContext, useCallback, useContext, useState, ReactNode } from "react";
 import { AnalysisResults, BuildingInfo, UtilityReading } from "../lib/analysis";
 import {
   AuditResultsBundle,
@@ -10,6 +10,7 @@ import {
   PeerClusterAssignment,
   WeatherMonthFeature,
 } from "@/lib/audit-api";
+import { saveAuditId } from "@/lib/saved-audit";
 
 type AuditAnomaly = AuditResultsBundle["anomalies"][number];
 
@@ -85,8 +86,10 @@ export function AuditProvider({ children }: { children: ReactNode }) {
     setBuildingInfoState(prev => ({ ...prev, ...info }));
   };
 
-  const setAuditResults = (results: AuditResultsBundle) => {
+  const setAuditResults = useCallback((results: AuditResultsBundle) => {
+    saveAuditId(results.audit_id);
     setAuditId(results.audit_id);
+    setBuildingInfoState(results.building);
     setUtilityReadings(results.readings);
     setAnalysisResults(results.analysis);
     setReportMarkdown(results.report?.markdown || null);
@@ -97,7 +100,7 @@ export function AuditProvider({ children }: { children: ReactNode }) {
     setFinancialProjections(results.financials);
     setWeatherFeatures(results.weather);
     setAuditWarnings(results.warnings);
-  };
+  }, []);
 
   const resetAudit = () => {
     setCurrentStep("location");

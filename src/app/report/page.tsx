@@ -7,8 +7,8 @@ import {
   TrendingDown,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import {
   Line,
   LineChart,
@@ -22,6 +22,7 @@ import {
 import { AuditManagerWidget } from "@/components/report/AuditManagerWidget";
 import { ReportMarkdown } from "@/components/report/ReportMarkdown";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
 
 const reportSections = [
@@ -111,10 +112,19 @@ export default function ReportViewer() {
 }
 
 function ReportContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const isDemo = searchParams.get("demo") === "1";
+  const isDemo = useSearchParams().get("demo") === "1";
 
+  if (isDemo) {
+    return <ReportDocument isDemo />;
+  }
+  return (
+    <SavedAuditGate>
+      <ReportDocument isDemo={false} />
+    </SavedAuditGate>
+  );
+}
+
+function ReportDocument({ isDemo }: { isDemo: boolean }) {
   const {
     buildingInfo,
     reportMarkdown,
@@ -124,12 +134,6 @@ function ReportContent() {
     auditWarnings,
     auditId,
   } = useAudit();
-
-  useEffect(() => {
-    if (!isDemo && !reportMarkdown && !analysisResults && typeof window !== "undefined") {
-      router.push("/audit");
-    }
-  }, [analysisResults, isDemo, reportMarkdown, router]);
 
   const activeRecommendations = isDemo
     ? demoPayload.upgrades.map((upgrade) => ({
@@ -188,10 +192,6 @@ function ReportContent() {
         ? "Start pricing immediately. This is a fast-payback opportunity."
         : "Use this report to gather contractor pricing and rebate options.",
   }));
-
-  if (!isDemo && !reportMarkdown && !analysisResults) {
-    return null;
-  }
 
   return (
     <div className="min-h-screen px-6 pb-20 pt-32 print:px-0 print:pt-0">
