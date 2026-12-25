@@ -33,8 +33,16 @@ test("does not show separator lines", () => {
 
 test("reads headings and lists", () => {
   assert.deepEqual(parseReport("#### Deep\n- a\n- b\n3. c\n4. d"), [
-    { kind: "heading", level: 3, text: "Deep" },
+    { kind: "heading", level: 1, text: "Deep" },
     { kind: "bullets", items: ["a", "b"] },
     { kind: "numbers", start: 3, items: ["c", "d"] },
   ]);
+});
+
+test("does not skip a heading level", () => {
+  const levels = (markdown: string) =>
+    parseReport(markdown).map((block) => (block.kind === "heading" ? block.level : null));
+  assert.deepEqual(levels("# A\n### B\n### C\n## D\n### E"), [1, 2, 2, 2, 3]);
+  assert.deepEqual(levels("## A\n# B\n## C"), [1, 1, 2]);
+  assert.deepEqual(levels("# A\n## B\n### C\n#### D"), [1, 2, 3, 3]);
 });
