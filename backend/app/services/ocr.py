@@ -69,7 +69,9 @@ class OCRService:
                                 "text": (
                                     "You are an OCR extractor for commercial utility bills. "
                                     "Return strict JSON with keys document_confidence, notes, readings. "
-                                    "Each reading must contain month, kwh, therms, peak_kw, cost, electric_cost, gas_cost, confidence, source_pages, extraction_notes. "
+                                    "Each reading must contain month, kwh, therms, fuel_oil_gallons, propane_gallons, steam_thousand_pounds, peak_kw, cost, electric_cost, gas_cost, confidence, source_pages, extraction_notes. "
+                                    "Use therms only for natural gas, and use null for each fuel that is not on the bill. "
+                                    "For a fuel oil or propane delivery, use the month of the delivery. "
                                     "Use null for electric_cost and gas_cost if the bill does not show them separately. "
                                     "Give the billing month as YYYY-MM. Use the month that contains the middle day of the billing period."
                                 )
