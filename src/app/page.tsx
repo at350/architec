@@ -4,10 +4,10 @@ import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { AuditTerminal } from "@/components/site/AuditTerminal";
-import { IntroOverlay } from "@/components/site/IntroOverlay";
+import { IntroOverlay, useIntroSeen } from "@/components/site/IntroOverlay";
 import { AnimateIn, StaggerGrid, StaggerItem } from "@/components/ui/AnimateIn";
 import { TypewriterCycle } from "@/components/ui/TypewriterCycle";
 
@@ -114,19 +114,15 @@ const terminalLines = [
 export default function Home() {
   // heroReady: panels are splitting → animate content in
   // typewriterReady: overlay fully gone → start typewriter
-  const [heroReady, setHeroReady] = useState(false);
-  const [typewriterReady, setTypewriterReady] = useState(false);
-
   // If intro already seen this session, skip the wait
-  useEffect(() => {
-    if (sessionStorage.getItem("architec_intro_seen")) {
-      setHeroReady(true);
-      setTypewriterReady(true);
-    }
-  }, []);
+  const introSeen = useIntroSeen() === true;
+  const [introSplitting, setIntroSplitting] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  const heroReady = introSeen || introSplitting;
+  const typewriterReady = introSeen || introDone;
 
-  const handleSplitting = useCallback(() => setHeroReady(true), []);
-  const handleDone = useCallback(() => setTypewriterReady(true), []);
+  const handleSplitting = useCallback(() => setIntroSplitting(true), []);
+  const handleDone = useCallback(() => setIntroDone(true), []);
 
   const heroAnim = (delay = 0) => ({
     initial: { opacity: 0, y: 28 } as const,

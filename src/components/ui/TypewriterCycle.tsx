@@ -61,16 +61,6 @@ export function TypewriterCycle({
   }, [currentValueIndex, deletingSpeed, displayText, isDeleting, pauseBeforeDelete, pauseBeforeNext, safeValues, typingSpeed]);
 
   useEffect(() => {
-    if (safeValues.length === 0) {
-      return;
-    }
-
-    setCurrentValueIndex(0);
-    setDisplayText("");
-    setIsDeleting(false);
-  }, [safeValues]);
-
-  useEffect(() => {
     const interval = window.setInterval(() => {
       setCursorVisible((current) => !current);
     }, 520);

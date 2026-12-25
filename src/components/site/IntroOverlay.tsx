@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 /**
@@ -11,8 +11,19 @@ import { motion, AnimatePresence } from "framer-motion";
  * Plays once per session (sessionStorage). Total duration ~2.3 s.
  */
 
-export const INTRO_SESSION_KEY = "architec_intro_seen";
+const INTRO_SESSION_KEY = "architec_intro_seen";
 const EASE = [0.76, 0, 0.24, 1] as const;
+
+const noopSubscribe = () => () => {};
+
+/** True when the intro already played in this session, null during server render. */
+export function useIntroSeen(): boolean | null {
+  return useSyncExternalStore<boolean | null>(
+    noopSubscribe,
+    () => sessionStorage.getItem(INTRO_SESSION_KEY) !== null,
+    () => null,
+  );
+}
 
 function PanelLogo() {
   return (
@@ -35,18 +46,23 @@ interface IntroOverlayProps {
 }
 
 export function IntroOverlay({ onSplitting, onDone }: IntroOverlayProps) {
-  const [visible, setVisible] = useState(false);
+  const introSeen = useIntroSeen();
+  const [finished, setFinished] = useState(false);
   const [splitting, setSplitting] = useState(false);
+  const visible = introSeen === false && !finished;
 
   useEffect(() => {
-    if (sessionStorage.getItem(INTRO_SESSION_KEY)) return;
-    sessionStorage.setItem(INTRO_SESSION_KEY, "1");
-    setVisible(true);
+    if (!visible) return;
 
     const t1 = setTimeout(() => { setSplitting(true); onSplitting?.(); }, 1620);
-    const t2 = setTimeout(() => { setVisible(false); onDone?.(); }, 2450);
+    const t2 = setTimeout(() => {
+      // Set the key at the end: an earlier write would hide the overlay on the next render.
+      sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      setFinished(true);
+      onDone?.();
+    }, 2450);
     return () => [t1, t2].forEach(clearTimeout);
-  }, [onSplitting, onDone]);
+  }, [visible, onSplitting, onDone]);
 
   useEffect(() => {
     document.body.style.overflow = visible ? "hidden" : "";
