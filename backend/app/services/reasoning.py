@@ -23,6 +23,8 @@ from ..schemas import (
 )
 
 
+# Measures act on the same energy use, so their savings cannot be added without a limit.
+MAX_TOTAL_SAVINGS_SHARE = 0.30
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
@@ -102,7 +104,9 @@ class ReasoningService:
                 selected = self._select_recommendations_with_gemini(building, analysis, peer, hypotheses, anomalies, candidates)
             except Exception:
                 selected = None
-        recommendations = _materialize_recommendations(candidates, hypotheses, selected)
+        recommendations = _limit_total_savings(
+            _materialize_recommendations(candidates, hypotheses, selected), analysis.totalCost * MAX_TOTAL_SAVINGS_SHARE
+        )
         projections = [build_financial_projection(recommendation) for recommendation in recommendations]
         projection_map = {projection.recommendation_id: projection for projection in projections}
         enriched = []
@@ -630,6 +634,23 @@ def _materialize_recommendations(
             )
         )
     return recommendations
+
+
+def _limit_total_savings(recommendations: list[ECMRecommendation], max_total_usd: float) -> list[ECMRecommendation]:
+    total = sum(recommendation.estimated_savings_usd for recommendation in recommendations)
+    if total <= max_total_usd:
+        return recommendations
+    scale = max_total_usd / total
+    return [
+        recommendation.model_copy(
+            update={
+                "estimated_savings_kwh": round(recommendation.estimated_savings_kwh * scale),
+                "estimated_savings_therms": round(recommendation.estimated_savings_therms * scale),
+                "estimated_savings_usd": round(recommendation.estimated_savings_usd * scale),
+            }
+        )
+        for recommendation in recommendations
+    ]
 
 
 def _demand_management_candidate(building: BuildingProfile, analysis: AnalysisResults, inputs: RecommendationModelInputs) -> CandidateMeasure:
