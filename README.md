@@ -34,6 +34,18 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
 ## Getting Started
 
+### With Docker
+
+This command starts the website, the backend and a Postgres database:
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:3000 in Chrome or Firefox. Safari can refuse the access cookie of an audit on this address, because it has no HTTPS. API keys are optional. If you have them, put them in a `.env` file, as shown below.
+
+To change the code, use the steps below. They show each change immediately.
+
 ### Prerequisites
 - Node.js (Latest LTS)
 - Python 3.11+
