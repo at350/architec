@@ -836,8 +836,8 @@ def _steam_distribution_candidate(building: BuildingProfile, analysis: AnalysisR
         dependencies=["Distribution survey", "Steam or hot-water maintenance log review"],
         score=score,
         rationale=(
-            f"Distribution losses are a credible issue because the building has high annual gas spend, older infrastructure, "
-            f"and an institutional load profile where central heating distribution matters."
+            "Distribution losses are a credible issue because the building has high annual gas spend, older infrastructure, "
+            "and an institutional load profile where central heating distribution matters."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -953,7 +953,7 @@ def _plug_process_candidate(building: BuildingProfile, analysis: AnalysisResults
         dependencies=["Equipment runtime inventory", "Stakeholder sign-off for shutdown strategy"],
         score=score,
         rationale=(
-            f"Plug/process management is justified when persistent non-weather electric load remains high in an institutional building with lab-like or specialty equipment density."
+            "Plug/process management is justified when persistent non-weather electric load remains high in an institutional building with lab-like or specialty equipment density."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,

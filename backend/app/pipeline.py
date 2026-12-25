@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import re
 from datetime import date
-from typing import Iterable
 
 from .analytics.annual import (
     MIN_MONTHS_FOR_WEATHER_MODEL,
@@ -24,12 +23,10 @@ from .analytics.prism import (
 from .repository import AuditRepository
 from .schemas import (
     AnalysisResults,
-    AuditResultsResponse,
     BuildingProfile,
     ChangepointSignal,
     MonthlyBreakdown,
     NormalizedUtilityReading,
-    OCRDocumentResult,
     OCRReading,
 )
 from .services.ocr import OCRService

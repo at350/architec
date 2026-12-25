@@ -110,7 +110,10 @@ class SqliteDatabaseTest(DatabaseTestCase):
         with self.assertRaisesRegex(Exception, "(?i)unique"):
             self.conn.execute(insert, (audit_id, "{}", "x"))
         self.assertIsNone(self.conn.execute("SELECT * FROM audit_report").fetchone())
-        update = lambda: self.repository.update_status(audit_id, status="running", stage="ocr", progress=1)
+
+        def update() -> None:
+            self.repository.update_status(audit_id, status="running", stage="ocr", progress=1)
+
         self.assertEqual(self.run_in_threads([update]), [])
 
 
