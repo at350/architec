@@ -32,6 +32,9 @@ from ..schemas import (
 )
 
 
+# Recommended CV(RMSE) limit for whole-building models: Lawrence Berkeley National Laboratory, "Acceptance Criteria and
+# Documentation", 2019.
+MAX_WEATHER_MODEL_DIFFERENCE = 0.25
 SUMMER_MONTHS = {"06", "07", "08", "09"}
 # The savings of a full retrofit are not usually more than this part of the energy cost.
 MAX_TOTAL_SAVINGS_SHARE = 0.30
@@ -972,6 +975,16 @@ def _emissions_lines(analysis: AnalysisResults) -> list[str]:
     ]
 
 
+def _weather_model_lines(analysis: AnalysisResults) -> list[str]:
+    difference = analysis.prism.cv_rmse
+    if difference is None:
+        return []
+    line = f"- Weather model: the typical difference from the bills is {difference * 100:.0f}% in a month."
+    if difference > MAX_WEATHER_MODEL_DIFFERENCE:
+        line += " This is high, so the heating and cooling results are less accurate."
+    return [line]
+
+
 def _deterministic_markdown(
     building: BuildingProfile,
     analysis: AnalysisResults,
@@ -998,6 +1011,7 @@ def _deterministic_markdown(
         f"- Lowest month: {analysis.lowestMonth}",
         f"- Flagged anomaly months: {', '.join(flagged_months) if flagged_months else 'None'}",
         *_emissions_lines(analysis),
+        *_weather_model_lines(analysis),
         "",
         "## Diagnostic Hypotheses",
     ]

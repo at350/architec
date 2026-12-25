@@ -9,7 +9,7 @@ import { PeerComparison } from "@/components/charts/PeerComparison";
 import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
-import { formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import { describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
 export default function ResultsPage() {
@@ -107,9 +107,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
             Energy use by month
           </h2>
           <p className="mb-5 mt-1 text-body">
-            {flaggedMonths.length > 0
-              ? `Look at ${flaggedMonths.map((month) => formatMonth(month.month, true)).join(", ")}. The weather does not explain the energy use.`
-              : "The weather explains the energy use in each month."}
+            {describeWeatherFit(analysis.prism?.cv_rmse, flaggedMonths.map((month) => month.month))}
           </p>
           <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
         </section>
