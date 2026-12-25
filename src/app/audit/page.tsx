@@ -9,14 +9,21 @@ import { Check } from "lucide-react";
 import { useAudit } from "@/context/AuditContext";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
+import { MonthlyNumbers } from "@/components/ui/MonthlyNumbers";
 import { MapUnavailable } from "@/components/visualization/MapUnavailable";
 import { MAP_STYLE_LIGHT } from "@/lib/map-config";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
 import { messageForError, requestJson } from "@/lib/audit-request";
+import { monthKey, readTypedMonths, yearEndingWith, type TypedMonth } from "@/lib/typed-readings";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
+
+const billSources = [
+  { id: "files", label: "Upload the bills" },
+  { id: "typed", label: "Type the numbers" },
+] as const;
 
 const buildingTypes = [
   { value: "office", label: "Office" },
@@ -65,6 +72,11 @@ export default function AuditWizard() {
   const [locationError, setLocationError] = useState("");
   const [mapFailed, setMapFailed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [billSource, setBillSource] = useState<(typeof billSources)[number]["id"]>("files");
+  const [lastBillMonth, setLastBillMonth] = useState(() => monthKey(new Date(), -1));
+  const [typedValues, setTypedValues] = useState<Record<string, TypedMonth>>({});
+  const typedMonths = yearEndingWith(lastBillMonth);
+  const typed = readTypedMonths(typedMonths, typedValues);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
@@ -191,7 +203,11 @@ export default function AuditWizard() {
       return;
     }
 
-    if (files.length === 0) {
+    if (billSource === "typed" && typed.message) {
+      setShowStepError(true);
+      return;
+    }
+    if (billSource === "files" && files.length === 0) {
       setAnalysisError("Upload one utility bill or more before you run the audit.");
       return;
     }
@@ -208,12 +224,22 @@ export default function AuditWizard() {
       });
       setAuditId(auditId);
 
-      const uploadFormData = new FormData();
-      files.forEach((file) => uploadFormData.append("files", file));
       setAnalysisStage(1);
-      await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
-
-      await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
+      if (billSource === "typed") {
+        // This also starts the audit.
+        await requestJson(`/api/audits/${auditId}/readings/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            readings: typed.readings.map(({ month, kwh, therms, cost }) => ({ month, kwh, therms, cost, confidence: 1 })),
+          }),
+        });
+      } else {
+        const uploadFormData = new FormData();
+        files.forEach((file) => uploadFormData.append("files", file));
+        await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
+        await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
+      }
 
       await waitForAudit({
         getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
@@ -245,7 +271,7 @@ export default function AuditWizard() {
   // The message goes away by itself when the visitor corrects the field.
   const { message: stepMessage, invalidFields } = checkStep(buildingInfo, activeStep);
   const showInvalid = (field: string) => showStepError && invalidFields.includes(field);
-  const stepError = showStepError ? stepMessage : "";
+  const stepError = showStepError ? stepMessage || (activeStep === 3 && billSource === "typed" ? typed.message : "") : "";
 
   const continueToNextStep = () => {
     if (stepMessage) {
@@ -558,13 +584,46 @@ export default function AuditWizard() {
 
           {activeStep === 3 && (
             <div className="mt-4">
-              <p className="mb-8 max-w-xl text-lg text-body">
+              <p className="max-w-xl text-lg text-body">
                 Add electricity and gas bills. Twelve months give the best result, but you can start with fewer.
               </p>
-              <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
-              <p className="mt-7 max-w-xl text-body">
-                Architec uses your bills only for this audit. They are not used to train public models.
-              </p>
+              <fieldset className="mb-8 mt-6">
+                <legend className="font-semibold">How do you want to add them?</legend>
+                <div className="mt-2 flex flex-wrap gap-x-8">
+                  {billSources.map((source) => (
+                    <label key={source.id} className="flex cursor-pointer items-center gap-2.5 py-2.5">
+                      <input
+                        type="radio"
+                        name="bill-source"
+                        className="h-5 w-5 accent-[var(--ink)]"
+                        checked={billSource === source.id}
+                        onChange={() => {
+                          setBillSource(source.id);
+                          setShowStepError(false);
+                          setAnalysisError("");
+                        }}
+                      />
+                      {source.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {billSource === "files" ? (
+                <>
+                  <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
+                  <p className="mt-7 max-w-xl text-body">
+                    Architec uses your bills only for this audit. They are not used to train public models.
+                  </p>
+                </>
+              ) : (
+                <MonthlyNumbers
+                  months={typedMonths}
+                  values={typedValues}
+                  invalidFields={showStepError ? typed.invalidFields : []}
+                  onLastMonthChange={setLastBillMonth}
+                  onValuesChange={setTypedValues}
+                />
+              )}
             </div>
           )}
 
