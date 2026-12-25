@@ -390,7 +390,6 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
       <picture>
         <source media={PHONE} srcSet="/landing/city-phone.webp" />
         {/* The browser must get the same file as the canvas, so next/image cannot change it. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/landing/city.webp"
           alt=""
