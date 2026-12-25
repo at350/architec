@@ -1161,6 +1161,14 @@ def _round_currency(value: float) -> float:
     return round(value / 500) * 500
 
 
+def _round_savings(value: float) -> float:
+    """Round to two significant digits, so that small buildings do not get $0 or a large rounding error."""
+    if value < 10:
+        return round(value)
+    step = 10 ** (len(str(int(value))) - 2)
+    return round(value / step) * step
+
+
 def _apply_savings_cap(
     savings_kwh: float,
     savings_therms: float,
@@ -1175,7 +1183,7 @@ def _apply_savings_cap(
     return (
         round(savings_kwh * scale),
         round(savings_therms * scale),
-        _round_currency(capped_usd),
+        _round_savings(capped_usd),
     )
 
 

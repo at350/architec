@@ -7,7 +7,7 @@ from backend.app.analytics.peer import PeerClusterService
 from backend.app.config import DATA_DIR
 from backend.app.pipeline import AuditPipeline
 from backend.app.schemas import ECMRecommendation, OCRReading
-from backend.app.services.reasoning import ReasoningService, _apply_savings_cap, _limit_total_savings
+from backend.app.services.reasoning import ReasoningService, _apply_savings_cap, _limit_total_savings, _round_savings
 from backend.app.services.weather import WeatherService
 from backend.tests.factories import (
     BASE_TEMP_F,
@@ -251,6 +251,11 @@ class FinancialTests(unittest.TestCase):
         self.assertEqual([item.estimated_savings_usd for item in limited], [1500, 500])
         self.assertEqual((limited[0].estimated_savings_kwh, limited[0].estimated_savings_therms), (500, 50))
         self.assertEqual(_limit_total_savings(measures, 5000), measures)
+
+    def test_small_savings_are_not_rounded_to_zero(self):
+        for value, expected in ((0, 0), (4.4, 4), (42, 42), (187, 190), (1234, 1200), (25460, 25000), (783499, 780000)):
+            with self.subTest(value=value):
+                self.assertEqual(_round_savings(value), expected)
 
     def test_savings_cap_scales_energy_and_money_together(self):
         self.assertEqual(_apply_savings_cap(1000, 100, 20000, 10000), (500, 50, 10000))
