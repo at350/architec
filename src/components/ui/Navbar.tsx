@@ -1,35 +1,53 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
-import { NavbarActions } from "@/components/ui/NavbarActions";
-
-const marketingLinks = [
-  { label: "How it works", href: "/#how-it-works" },
-  { label: "Features", href: "/#features" },
-];
+import { useAudit } from "@/context/AuditContext";
 
 export function Navbar() {
+  const pathname = usePathname();
+  const { analysisResults } = useAudit();
+  const onHome = pathname === "/";
+
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-5 z-50 px-4 sm:px-6">
-      <div className="pointer-events-auto mx-auto flex w-full max-w-[980px] items-center gap-4 glass-nav px-5 py-3 sm:px-7">
-        <Link href="/" className="shrink-0 font-heading text-[1.15rem] font-extrabold tracking-[-0.05em]">
-          <span className="text-navy">Archi</span>
-          <span className="text-mid-navy">tec</span>
+    <header
+      className={[
+        "print:hidden",
+        onHome ? "absolute inset-x-0 top-0 z-20 text-white" : "border-b border-line bg-surface",
+      ].join(" ")}
+    >
+      <div className="mx-auto flex h-18 max-w-[80rem] items-center justify-between gap-6 px-5 sm:px-8">
+        <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold [font-stretch:118%]">
+          <LogoMark />
+          Architec
         </Link>
 
-        <div className="hidden flex-1 items-center justify-end gap-6 md:flex">
-          {marketingLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="text-sm text-[var(--text-muted)] transition-colors hover:text-navy"
-            >
-              {link.label}
+        <nav aria-label="Main" className="flex items-center gap-5 sm:gap-7">
+          <Link href="/results?demo=1" className="hidden hover:underline hover:underline-offset-4 sm:block">
+            Sample audit
+          </Link>
+          {analysisResults && !pathname.startsWith("/results") && (
+            <Link href="/results" className="hover:underline hover:underline-offset-4">
+              Your results
             </Link>
-          ))}
-        </div>
-
-        <NavbarActions />
+          )}
+          {pathname !== "/audit" && (
+            <Link href="/audit" className={onHome ? "btn-secondary min-h-10 py-2" : "btn-primary min-h-10 py-2"}>
+              Start an audit
+            </Link>
+          )}
+        </nav>
       </div>
     </header>
+  );
+}
+
+function LogoMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 15 12 19.8 21.5 15M2.5 11.5 12 16.3l9.5-4.8" stroke="currentColor" />
+      <path d="M12 3.2 21.5 8 12 12.8 2.5 8z" stroke="var(--heat)" />
+    </svg>
   );
 }
