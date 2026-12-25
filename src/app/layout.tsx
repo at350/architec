@@ -1,11 +1,20 @@
 import type { Metadata } from "next";
+import { Archivo } from "next/font/google";
+
 import "./globals.css";
 import { Navbar } from "@/components/ui/Navbar";
 import { AuditProvider } from "@/context/AuditContext";
 
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-archivo",
+});
+
 export const metadata: Metadata = {
-  title: "Architec",
-  description: "Free AI-driven commercial building energy audits with benchmarking, anomaly detection, and prioritized savings recommendations.",
+  title: { default: "Architec: free building energy audits", template: "%s | Architec" },
+  description:
+    "Upload 12 months of utility bills. Architec compares your building with similar buildings and ranks the upgrades that save the most money.",
 };
 
 export default function RootLayout({
@@ -14,13 +23,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className="min-h-full text-[var(--text-primary)]">
+    <html lang="en" className={archivo.variable} data-scroll-behavior="smooth">
+      <body>
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
         <AuditProvider>
-          <div className="flex min-h-screen flex-col">
-            <Navbar />
-            <div className="flex-1">{children}</div>
-          </div>
+          <Navbar />
+          <div id="main">{children}</div>
         </AuditProvider>
       </body>
     </html>
