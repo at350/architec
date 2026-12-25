@@ -7,7 +7,7 @@ Architec is a next-generation energy audit platform that transforms hours of man
 Traditional commercial energy audits cost between $15,000 and $50,000 and take months to complete. Architec bypasses this overhead by allowing users to simply describe their building and upload 12 months of utility bills. 
 
 ### Key Features
-- **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.0 Flash.
+- **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.8 Flash.
 - **Weather-Aware Normalization**: Separates heating, cooling, and baseload consumption using statistical regression and local weather data.
 - **3D Digital Twin**: An interactive MapLibre and Three.js visualization that layers solar heatmaps and volumetric thermal plumes onto building models to show energy loss and upgrade potential.
 - **AI Analysis Manager**: A conversational voice assistant powered by ElevenLabs that allows owners to explore their audit results and conservation measures through natural dialogue.
@@ -18,7 +18,7 @@ Traditional commercial energy audits cost between $15,000 and $50,000 and take m
 AuditAI was built using a modern, agentic development workflow and high-performance AI services.
 
 ### AI & Reasoning
-- **Google Gemini 3.0**: Acts as the core intelligence layer for high-accuracy bill OCR and for generating expert-level engineering reports (ASHRAE Level II style).
+- **Google Gemini 3.8 Flash**: Acts as the core intelligence layer for high-accuracy bill OCR and for generating expert-level engineering reports (ASHRAE Level II style).
 - **ElevenLabs**: Powers the "AI Analysis Manager" using unbeatable voice quality and low-latency interaction. We used the Conversational AI widget with Dynamic Variables to inject site-specific audit data into the agent's context window.
 - **Claude / Claude Code**: Served as our agentic team-programmer for architecting complex Three.js thermal mapping shaders and orchestrating the multi-stage AI pipeline.
 - **Appifex AI**: Leveraged for rapid UI and backend prototyping directly from natural language prompts, bypassing manual boilerplate setup.

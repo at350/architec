@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 from urllib import error
 
+from backend.app.config import Settings
 from backend.app.schemas import UploadedDocument
 from backend.app.services import gemini_client
 from backend.app.services.ocr import OCRService
@@ -56,6 +57,20 @@ class GeminiRequestTest(unittest.TestCase):
             text = ReasoningService("secret-key", "model")._generate_text("prompt", operation="reasoning.write_report")
         self.assertEqual(text, "# Report")
         self.assert_key_only_in_header(urlopen)
+
+    def test_requests_limit_the_answer_and_use_no_retired_settings(self) -> None:
+        service = ReasoningService("k", "m")
+        for call, text in ((service._generate_json, "{}"), (service._generate_text, "# Report")):
+            with mock.patch.object(gemini_client.request, "urlopen", return_value=reply(text)) as urlopen:
+                call("prompt", operation="reasoning.diagnose")
+            config = json.loads(urlopen.call_args.args[0].data)["generationConfig"]
+            self.assertEqual(config["maxOutputTokens"], gemini_client.MAX_OUTPUT_TOKENS)
+            self.assertNotIn("temperature", config)
+
+    def test_default_models_have_exact_names(self) -> None:
+        defaults = Settings.__dataclass_fields__
+        for name in ("ocr_model", "reasoning_model"):
+            self.assertNotIn("latest", defaults[name].default)
 
     def test_incomplete_report_is_not_used(self) -> None:
         with mock.patch.object(gemini_client.request, "urlopen", return_value=reply("# Rep", "MAX_TOKENS")):

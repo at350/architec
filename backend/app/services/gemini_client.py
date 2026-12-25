@@ -8,6 +8,15 @@ from .gemini_io import log_gemini_event
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 REQUEST_TIMEOUT_SECONDS = 90
+# The limit includes the tokens that the model uses to think, so it must be larger than the answer.
+MAX_OUTPUT_TOKENS = 16384
+
+
+def generation_config(*, json_answer: bool) -> dict[str, Any]:
+    config: dict[str, Any] = {"maxOutputTokens": MAX_OUTPUT_TOKENS, "thinkingConfig": {"thinkingLevel": "low"}}
+    if json_answer:
+        config["responseMimeType"] = "application/json"
+    return config
 
 
 def generate_content(*, api_key: str, model: str, operation: str, payload: dict[str, Any]) -> dict[str, Any]:
