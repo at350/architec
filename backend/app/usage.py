@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import ipaddress
-import sqlite3
 import uuid
 from datetime import UTC, datetime, timedelta
 from threading import Lock
+
+from .db import Database
 
 WINDOW = timedelta(hours=24)
 
@@ -33,7 +34,7 @@ def normalize_visitor(address: str | None) -> str | None:
 class VisitorUsage:
     """Counts what each visitor did in the last 24 hours. Older rows are deleted."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Database) -> None:
         self.conn = conn
         self._lock = Lock()
 
