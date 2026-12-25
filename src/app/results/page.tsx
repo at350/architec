@@ -57,7 +57,11 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
       ? ["The energy use for each square foot is not usual. Check the floor area and the bills.", ...warnings]
       : warnings;
   const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
-  const emissions = formatEmissions(analysis.electricityEmissionsTons, analysis.gasEmissionsTons);
+  const emissions = formatEmissions(
+    analysis.electricityEmissionsTons,
+    analysis.gasEmissionsTons,
+    analysis.fuelMix ? "fuels" : "gas",
+  );
   const sourceEnergy = describeSourceEnergy(peer?.source_eui, peer?.source_median_eui);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
 
@@ -110,7 +114,11 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
           <p className="mb-5 mt-1 text-body">
             {describeWeatherFit(analysis.prism?.cv_rmse, flaggedMonths.map((month) => month.month))}
           </p>
-          <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
+          <MonthlyEnergyChart
+            months={analysis.monthlyBreakdown}
+            baseload={analysis.estimatedBaseload}
+            fuelName={analysis.fuelMix ? "Fuels" : "Gas"}
+          />
         </section>
 
         <section className="panel p-5 sm:p-7" aria-labelledby="peers">
