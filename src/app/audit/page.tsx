@@ -136,8 +136,10 @@ export default function AuditWizard() {
     failed: 4,
   };
 
-  const searchLocations = async (query: string, signal?: AbortSignal) => {
-    const response = await fetch(`/api/geocode?query=${encodeURIComponent(query)}`, {
+  // `submitted`: the visitor pushed the button. Some search services do not permit searches during typing.
+  const searchLocations = async (query: string, submitted: boolean, signal?: AbortSignal) => {
+    const parameters = new URLSearchParams({ query, ...(submitted && { submitted: "1" }) });
+    const response = await fetch(`/api/geocode?${parameters}`, {
       signal,
       cache: "no-store",
     });
@@ -181,7 +183,7 @@ export default function AuditWizard() {
     const timeoutId = window.setTimeout(async () => {
       try {
         setIsSearchingLocation(true);
-        const features = await searchLocations(query, controller.signal);
+        const features = await searchLocations(query, false, controller.signal);
         setLocationSuggestions(features);
         setLocationError(features.length === 0 ? "No matching addresses found yet. Try a full street address." : "");
       } catch (error) {
@@ -196,7 +198,7 @@ export default function AuditWizard() {
           setIsSearchingLocation(false);
         }
       }
-    }, 250);
+    }, 400);
 
     return () => {
       controller.abort();
@@ -213,7 +215,7 @@ export default function AuditWizard() {
     try {
       setLocationError("");
       setIsSearchingLocation(true);
-      const features = await searchLocations(addressSearch.trim());
+      const features = await searchLocations(addressSearch.trim(), true);
 
       if (features.length === 1) {
         selectLocation(features[0]);
@@ -472,6 +474,13 @@ export default function AuditWizard() {
                       )}
                     </div>
                   )}
+
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Address data ©{" "}
+                    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+                      OpenStreetMap contributors
+                    </a>
+                  </p>
 
                   {locationError && <p className="text-sm text-[var(--accent-red)]">{locationError}</p>}
 
