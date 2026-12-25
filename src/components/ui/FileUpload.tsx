@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { FileText, X } from "lucide-react";
 
+import { ACCEPTED_TYPES, addBillFiles, MAX_FILE_MB } from "@/lib/bill-files";
+
 interface FileUploadProps {
   files: File[];
   onFilesChange: (files: File[]) => void;
   maxFiles?: number;
 }
-
-const ACCEPTED_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
 function formatFileSize(bytes: number) {
   if (bytes < 1024) {
@@ -23,24 +23,9 @@ export function FileUpload({ files, onFilesChange, maxFiles = 12 }: FileUploadPr
   const [notice, setNotice] = useState("");
 
   const addFiles = (incoming: File[]) => {
-    if (incoming.length === 0) {
-      return;
-    }
-
-    const isSame = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
-    const supported = incoming.filter((file) => ACCEPTED_TYPES.includes(file.type));
-    const fresh = supported.filter((file) => !files.some((existing) => isSame(existing, file)));
-    const updated = [...files, ...fresh].slice(0, maxFiles);
-
-    const messages: string[] = [];
-    if (supported.length < incoming.length) {
-      messages.push("Some files were not added. Use PDF, PNG, JPG, or WebP files.");
-    }
-    if (files.length + fresh.length > maxFiles) {
-      messages.push(`You can add ${maxFiles} files at most.`);
-    }
-    setNotice(messages.join(" "));
-    onFilesChange(updated);
+    const result = addBillFiles(files, incoming, maxFiles);
+    setNotice(result.message);
+    onFilesChange(result.files);
   };
 
   const handleDrag = (event: React.DragEvent) => {
@@ -77,7 +62,7 @@ export function FileUpload({ files, onFilesChange, maxFiles = 12 }: FileUploadPr
           className="sr-only"
         />
         <span className="text-lg font-semibold">Drop your bills here, or choose files</span>
-        <span className="mt-1.5 text-body">PDF files or photos, {maxFiles} at most</span>
+        <span className="mt-1.5 text-body">PDF files or photos, {maxFiles} at most, {MAX_FILE_MB} MB each</span>
       </label>
 
       <p role="status" className={notice ? "mt-3 text-heat-text" : "sr-only"}>
