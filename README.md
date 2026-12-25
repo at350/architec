@@ -1,47 +1,43 @@
 # Architec
 
-Architec is a next-generation energy audit platform that transforms hours of manual utility bill analysis and building inspections into a 10-minute automated pipeline. By combining high-accuracy OCR with site-specific AI reasoning and interactive 3D visualizations, Architec provides building owners with professional-grade energy insights at zero cost.
+Architec is a free energy audit tool for commercial buildings. An owner describes the building and uploads about 12 months of utility bills. In a few minutes, Architec shows how the building uses energy, how it compares with similar buildings, and which upgrades can save money.
 
-## The Product
+The results are estimates. They help an owner to decide what to examine first. They do not replace an audit by an engineer.
 
-Traditional commercial energy audits cost between $15,000 and $50,000 and take months to complete. Architec bypasses this overhead by allowing users to simply describe their building and upload 12 months of utility bills. 
+## What it does
 
-### Key Features
-- **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.8 Flash.
-- **Weather-Aware Normalization**: Separates heating, cooling, and baseload consumption using statistical regression and local weather data.
-- **3D Digital Twin**: An interactive MapLibre and Three.js visualization that layers solar heatmaps and volumetric thermal plumes onto building models to show energy loss and upgrade potential.
-- **AI Analysis Manager**: A conversational voice assistant powered by ElevenLabs that allows owners to explore their audit results and conservation measures through natural dialogue.
-- **Prioritized ECMs**: Ranked Energy Conservation Measures (ECMs) with estimated annual savings, simple payback periods, and implementation complexity.
+- **Reads the bills**: Gets the electricity, gas, peak demand and cost of each month from PDF files and photos, with Google Gemini.
+- **Removes the effect of the weather**: Separates heating, cooling and constant use, with a regression model and local weather data from NOAA.
+- **Compares the building**: Uses data from the United States survey of commercial buildings (CBECS 2018).
+- **Finds unusual months**: Marks months that the weather does not explain.
+- **Recommends upgrades**: Gives the cost, the savings each year and the payback time of each upgrade.
+- **Shows the building in 3D**: Shows an estimate of the sun on the roof and of the heat loss. The solar estimate uses the floor area, the number of floors and the latitude, not images of the roof.
+- **Answers questions**: An optional voice assistant from ElevenLabs talks about the report.
 
-## The Tech Stack
+## How it is made
 
-AuditAI was built using a modern, agentic development workflow and high-performance AI services.
+| Part | Technology |
+| --- | --- |
+| Website | Next.js 16, React, Tailwind CSS |
+| Backend | FastAPI (Python), with SQLite or Postgres |
+| Bill reading and report text | Google Gemini 3.8 Flash |
+| Maps and 3D | MapLibre and Three.js, with free map data from [OpenFreeMap](https://openfreemap.org) |
+| Voice assistant | ElevenLabs |
 
-### AI & Reasoning
-- **Google Gemini 3.8 Flash**: Acts as the core intelligence layer for high-accuracy bill OCR and for generating expert-level engineering reports (ASHRAE Level II style).
-- **ElevenLabs**: Powers the "AI Analysis Manager" using unbeatable voice quality and low-latency interaction. We used the Conversational AI widget with Dynamic Variables to inject site-specific audit data into the agent's context window.
-- **Claude / Claude Code**: Served as our agentic team-programmer for architecting complex Three.js thermal mapping shaders and orchestrating the multi-stage AI pipeline.
-- **Appifex AI**: Leveraged for rapid UI and backend prototyping directly from natural language prompts, bypassing manual boilerplate setup.
-
-### Visualization & Spatial Data
-- **MapLibre GL & Three.js**: Deliver the 3D building shell and spatial rendering. The map data comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key.
-- **Solar estimate**: A simple calculation from the floor area, the number of floors and the latitude. It does not use roof images.
-
-### Infrastructure
-- **Next.js 16 (Turbopack)**: Modern, high-velocity frontend framework.
-- **FastAPI (Python)**: High-performance backend for energy analytics and data processing.
-- **DigitalOcean App Platform**: Reliable, fast deployment pipeline for both frontend and backend services.
+[CONTRIBUTING.md](CONTRIBUTING.md) shows where to find each part in the code, and how to make a change.
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js (Latest LTS)
-- Python 3.11+
+- Node.js 22 or later
+- Python 3.11 or later
 
 ### Installation
 
-1. **Clone the repository and install dependencies**:
+1. **Get the code and install the packages**:
    ```bash
+   git clone https://github.com/at350/architec.git
+   cd architec
    npm ci
    python3 -m venv .venv
    .venv/bin/pip install -r backend/requirements.txt
@@ -55,21 +51,19 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
    The address search sends the typed address to [Photon](https://photon.komoot.io), and to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) if Photon has no answer after the visitor pushes the search button.
 
-3. **Run the Application**:
-   Open two terminals from the repository root:
+3. **Start the app** in two terminals:
 
-   **Terminal 1 (Backend API):**
+   **Terminal 1, the backend:**
    ```bash
    npm run backend:dev
    ```
 
-   **Terminal 2 (Frontend Interface):**
+   **Terminal 2, the website:**
    ```bash
    npm run dev
    ```
 
-4. **Access the App**:
-   Visit http://localhost:3000 for your local copy, or architec.tech, to start your first audit.
+4. **Open** http://localhost:3000.
 
 ### Privacy
 
@@ -82,9 +76,6 @@ To limit misuse, the backend records the IP address of a visitor who makes or st
 - Set `DATABASE_URL` if the host deletes local files at each release.
 - Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. The daily limits for each visitor use this address.
 - Do not make the backend public. It trusts the visitor address that the website sends.
-
----
-*Built for WildHacks 2026.*
 
 ## Checks
 
@@ -99,3 +90,6 @@ npm run backend:test
 ```
 
 To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.
+
+---
+*Made for WildHacks 2026, with help from Claude Code and Appifex AI.*
