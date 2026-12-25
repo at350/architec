@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass
-from urllib import error, request
 
 from ..analytics.financials import build_financial_projection
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
 from ..config import settings
+from .gemini_client import generate_content
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -26,7 +26,6 @@ from ..schemas import (
 SUMMER_MONTHS = {"06", "07", "08", "09"}
 # Measures act on the same energy use, so their savings cannot be added without a limit.
 MAX_TOTAL_SAVINGS_SHARE = 0.30
-GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
 @dataclass(frozen=True)
@@ -401,19 +400,9 @@ Structured context:
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": generation_config,
         }
-        req = request.Request(
-            url=f"{GEMINI_API_BASE}/{self.model}:generateContent?key={self.gemini_api_key}",
-            method="POST",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+        parsed = generate_content(
+            api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload
         )
-        try:
-            with request.urlopen(req, timeout=90) as response:
-                parsed = json.loads(response.read().decode("utf-8"))
-        except error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            log_gemini_event(operation, "http_error", model=self.model, status=exc.code, body_preview=body[:1200])
-            raise RuntimeError(body) from exc
         try:
             text = parsed["candidates"][0]["content"]["parts"][0]["text"]
         except (KeyError, IndexError, TypeError) as exc:

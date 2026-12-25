@@ -6,11 +6,11 @@ import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib import error, request
 import zlib
 
 from ..config import settings
 from ..schemas import OCRDocumentResult, OCRReading, UploadedDocument
+from .gemini_client import generate_content
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -89,19 +89,9 @@ class OCRService:
                 generation_config=payload["generationConfig"],
                 system_prompt_preview=payload["contents"][0]["parts"][0]["text"][:400],
             )
-            req = request.Request(
-                url=f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.gemini_api_key}",
-                method="POST",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+            parsed = generate_content(
+                api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload
             )
-            try:
-                with request.urlopen(req, timeout=90) as response:
-                    parsed = json.loads(response.read().decode("utf-8"))
-            except error.HTTPError as exc:
-                body = exc.read().decode("utf-8", errors="replace")
-                log_gemini_event(operation, "http_error", model=self.model, status=exc.code, body_preview=body[:1200])
-                raise RuntimeError(body) from exc
 
             usage = parsed.get("usageMetadata")
             content = parsed["candidates"][0]["content"]["parts"][0]["text"]
