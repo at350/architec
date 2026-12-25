@@ -7,7 +7,7 @@ from backend.app.analytics.peer import PeerClusterService
 from backend.app.config import DATA_DIR
 from backend.app.pipeline import AuditPipeline
 from backend.app.schemas import ECMRecommendation, OCRReading
-from backend.app.services.reasoning import ReasoningService, _apply_savings_cap
+from backend.app.services.reasoning import ReasoningService, _apply_savings_cap, _limit_total_savings, _round_savings
 from backend.app.services.weather import WeatherService
 from backend.tests.factories import (
     BASE_TEMP_F,
@@ -85,6 +85,13 @@ class AuditPipelineTests(unittest.TestCase):
     def test_savings_stay_below_annual_cost(self):
         self.assertGreater(self.analysis.annualSavingsOpportunity, 0)
         self.assertLessEqual(self.analysis.annualSavingsOpportunity, self.analysis.totalCost * 0.30 + 0.01)
+
+    def test_savings_total_is_the_sum_of_the_measures(self):
+        def total(repository) -> float:
+            return sum(item.estimated_savings_usd for item in saved(repository, "save_recommendations"))
+
+        self.assertEqual(self.analysis.annualSavingsOpportunity, total(self.repository))
+        self.assertIn(f"${total(self.repository):,.0f}", saved(self.repository, "save_report").markdown)
 
     def test_recommendations_have_matching_financials(self):
         recommendations = saved(self.repository, "save_recommendations")
@@ -230,6 +237,25 @@ class FinancialTests(unittest.TestCase):
         projection = self.project("$10,000", 0)
         self.assertIsNone(projection.simple_payback_years)
         self.assertEqual(projection.npv_10y, -10000)
+
+    def test_savings_of_all_measures_stay_below_the_limit(self):
+        measures = [
+            ECMRecommendation(
+                recommendation_id="r", title="t", description="d", rationale="r", estimated_cost_range="$10,000",
+                estimated_savings_kwh=1000, estimated_savings_therms=100, estimated_savings_usd=savings,
+                simple_payback_years=None, npv_10y=0, implementation_complexity="Low", priority=1,
+            )
+            for savings in (3000, 1000)
+        ]
+        limited = _limit_total_savings(measures, 2000)
+        self.assertEqual([item.estimated_savings_usd for item in limited], [1500, 500])
+        self.assertEqual((limited[0].estimated_savings_kwh, limited[0].estimated_savings_therms), (500, 50))
+        self.assertEqual(_limit_total_savings(measures, 5000), measures)
+
+    def test_small_savings_are_not_rounded_to_zero(self):
+        for value, expected in ((0, 0), (4.4, 4), (42, 42), (187, 190), (1234, 1200), (25460, 25000), (783499, 780000)):
+            with self.subTest(value=value):
+                self.assertEqual(_round_savings(value), expected)
 
     def test_savings_cap_scales_energy_and_money_together(self):
         self.assertEqual(_apply_savings_cap(1000, 100, 20000, 10000), (500, 50, 10000))
