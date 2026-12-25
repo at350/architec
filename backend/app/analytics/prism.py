@@ -9,6 +9,8 @@ from ..schemas import NormalizedUtilityReading, PrismFit, WeatherMonthFeature
 from .degree_days import rebase_degree_days
 
 
+# Base temperature, baseload, heating slope and cooling slope.
+MODEL_PARAMETERS = 4
 KWH_TO_KBTU = 3.412
 THERMS_TO_KBTU = 100.0
 
@@ -85,14 +87,30 @@ def fit_prism_series(
     assert best is not None
     r2, base_temperature_f, coeffs = best
     baseload, heating_slope, cooling_slope = coeffs.tolist()
+    errors = [
+        value - baseload - heating_slope * hdd - cooling_slope * cdd
+        for (hdd, cdd), value in (
+            (prism_degree_day_terms(weather_by_month[month], base_temperature_f), value) for month, value, _weight in filtered_rows
+        )
+    ]
     return PrismFit(
         base_temperature_f=base_temperature_f,
         r_squared=max(0, round(r2, 4)),
+        cv_rmse=_cv_rmse(errors, [value for _month, value, _weight in filtered_rows]),
         baseload_kbtu_per_month=max(0, round(baseload, 2)),
         heating_slope_kbtu_per_hdd=max(0, round(heating_slope, 4)),
         cooling_slope_kbtu_per_cdd=max(0, round(cooling_slope, 4)),
         modeled_months=[month for month, _value, _weight in filtered_rows],
     )
+
+
+def _cv_rmse(errors: list[float], values: list[float]) -> float | None:
+    """Return the CV(RMSE), or None if there are too few months to measure it."""
+    freedom = len(values) - MODEL_PARAMETERS
+    mean = sum(values) / len(values)
+    if freedom <= 0 or mean <= 0:
+        return None
+    return round((sum(error**2 for error in errors) / freedom) ** 0.5 / mean, 4)
 
 
 def prism_degree_day_terms(feature: WeatherMonthFeature, base_temperature_f: float) -> tuple[float, float]:
