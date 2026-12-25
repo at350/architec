@@ -1,8 +1,8 @@
 import type { BuildingInfo } from "./analysis.ts";
 
-/** The number fields of the form, with the smallest and largest permitted value. */
+/** The number fields of the form, with the limits that the audit service also uses (NewBuildingProfile). */
 export const NUMBER_FIELDS = {
-  squareFeet: { label: "floor area", min: 1, max: 50_000_000 },
+  squareFeet: { label: "floor area", min: 100, max: 20_000_000 },
   yearBuilt: { label: "year of construction", min: 1800, max: new Date().getFullYear() },
   floors: { label: "number of floors", min: 1, max: 200 },
   operatingHours: { label: "opening hours", min: 1, max: 168 },

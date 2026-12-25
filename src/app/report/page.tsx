@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import {
   CartesianGrid,
   Line,
@@ -18,6 +18,7 @@ import {
 import { AuditManagerWidget } from "@/components/report/AuditManagerWidget";
 import { ReportMarkdown } from "@/components/report/ReportMarkdown";
 import { SampleNotice } from "@/components/ui/SampleNotice";
+import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
 import { formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
@@ -41,8 +42,17 @@ export default function ReportPage() {
 }
 
 function Report() {
-  const router = useRouter();
-  const isDemo = useSearchParams().get("demo") === "1";
+  if (useSearchParams().get("demo") === "1") {
+    return <ReportDocument isDemo />;
+  }
+  return (
+    <SavedAuditGate>
+      <ReportDocument isDemo={false} />
+    </SavedAuditGate>
+  );
+}
+
+function ReportDocument({ isDemo }: { isDemo: boolean }) {
   const audit = useAudit();
 
   const analysis = isDemo ? SAMPLE_AUDIT.analysis : audit.analysisResults;
@@ -53,17 +63,6 @@ function Report() {
   const upgrades = [...(isDemo ? SAMPLE_AUDIT.recommendations : audit.recommendations)].sort(
     (a, b) => b.estimated_savings_usd - a.estimated_savings_usd,
   );
-  const hasReport = Boolean(markdown || analysis);
-
-  useEffect(() => {
-    if (!hasReport) {
-      router.replace("/audit");
-    }
-  }, [hasReport, router]);
-
-  if (!hasReport) {
-    return null;
-  }
 
   const annualSavings = upgrades.reduce((sum, upgrade) => sum + upgrade.estimated_savings_usd, 0);
   const upfrontCost = upgrades.reduce((sum, upgrade) => {
