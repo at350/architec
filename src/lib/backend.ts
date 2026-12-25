@@ -9,9 +9,6 @@ export async function proxyToBackend(path: string, init?: RequestInit) {
   try {
     return await fetch(url, {
       ...init,
-      headers: {
-        ...(init?.headers || {}),
-      },
       cache: "no-store",
     });
   } catch (error) {

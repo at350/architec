@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .analytics.peer import PeerClusterService
 from .config import settings
@@ -28,7 +29,6 @@ init_db(conn)
 storage_service = DocumentStorageService(
     upload_dir=settings.upload_dir,
     supabase_url=settings.supabase_url,
-    supabase_publishable_key=settings.supabase_publishable_key,
     supabase_service_role_key=settings.supabase_service_role_key,
     supabase_storage_bucket=settings.supabase_storage_bucket,
 )
@@ -47,6 +47,30 @@ pipeline = AuditPipeline(
 )
 
 
+# Where a bill is stored is of no use to the caller.
+INTERNAL_DOCUMENT_FIELDS = {"storage_path", "storage_bucket", "storage_object_path"}
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def require_audit_access(
+    audit_id: str,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> None:
+    """Allow only the holder of the token that create_audit returned for this audit."""
+    if credentials is None or not repository.verify_access(audit_id, credentials.credentials):
+        # The same answer for an unknown audit and a wrong token, so that callers cannot find valid IDs.
+        raise HTTPException(
+            status_code=401,
+            detail="You do not have access to this audit.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+# Every route for an existing audit belongs on this router, which checks the access token.
+audit_router = APIRouter(prefix="/audits/{audit_id}", dependencies=[Depends(require_audit_access)])
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -54,11 +78,13 @@ def health() -> dict[str, str]:
 
 @app.post("/audits", response_model=CreateAuditResponse)
 def create_audit(payload: CreateAuditRequest) -> CreateAuditResponse:
-    audit_id, created_at = repository.create_audit(payload.building)
-    return CreateAuditResponse(audit_id=audit_id, status="pending", stage="created", created_at=created_at)
+    audit_id, created_at, access_token = repository.create_audit(payload.building)
+    return CreateAuditResponse(
+        audit_id=audit_id, status="pending", stage="created", created_at=created_at, access_token=access_token
+    )
 
 
-@app.post("/audits/{audit_id}/files")
+@audit_router.post("/files")
 async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> dict[str, object]:
     try:
         repository.get_building(audit_id)
@@ -71,10 +97,10 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
             repository.save_uploaded_bytes(audit_id, upload.filename or "upload.bin", upload.content_type or "application/octet-stream", content)
         )
     repository.update_status(audit_id, status="pending", stage="created", progress=5)
-    return {"audit_id": audit_id, "uploaded": [document.model_dump() for document in uploaded]}
+    return {"audit_id": audit_id, "uploaded": [document.model_dump(exclude=INTERNAL_DOCUMENT_FIELDS) for document in uploaded]}
 
 
-@app.post("/audits/{audit_id}/run")
+@audit_router.post("/run")
 def run_audit(audit_id: str) -> dict[str, object]:
     try:
         repository.get_building(audit_id)
@@ -87,7 +113,7 @@ def run_audit(audit_id: str) -> dict[str, object]:
     return {"audit_id": audit_id, "status": "queued"}
 
 
-@app.get("/audits/{audit_id}/status")
+@audit_router.get("/status")
 def audit_status(audit_id: str):
     try:
         return repository.get_status(audit_id)
@@ -95,7 +121,7 @@ def audit_status(audit_id: str):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.get("/audits/{audit_id}/results")
+@audit_router.get("/results")
 def audit_results(audit_id: str):
     try:
         return repository.get_results(audit_id)
@@ -103,7 +129,7 @@ def audit_results(audit_id: str):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.post("/audits/{audit_id}/readings/review")
+@audit_router.post("/readings/review")
 def review_readings(audit_id: str, payload: ReviewReadingsRequest):
     try:
         repository.get_building(audit_id)
@@ -115,7 +141,7 @@ def review_readings(audit_id: str, payload: ReviewReadingsRequest):
     return {"audit_id": audit_id, "status": "queued", "review_count": len(payload.readings)}
 
 
-@app.get("/audits/{audit_id}/scene", response_model=ScenePayloadResponse)
+@audit_router.get("/scene", response_model=ScenePayloadResponse)
 def audit_scene(audit_id: str):
     try:
         results = repository.get_results(audit_id)
@@ -152,3 +178,6 @@ def audit_scene(audit_id: str):
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+app.include_router(audit_router)

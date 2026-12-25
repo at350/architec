@@ -20,6 +20,7 @@ import {
 } from "recharts";
 
 import { AuditManagerWidget } from "@/components/report/AuditManagerWidget";
+import { ReportMarkdown } from "@/components/report/ReportMarkdown";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useAudit } from "@/context/AuditContext";
 
@@ -282,7 +283,7 @@ function ReportContent() {
 
             <GlassCard className="rounded-[2rem]">
               <div className="font-heading text-[1.35rem] font-bold tracking-[-0.05em] text-navy">02 · Audit narrative</div>
-              <div className="markdown-report mt-4" dangerouslySetInnerHTML={renderMarkdown(markdown)} />
+              <ReportMarkdown markdown={markdown} />
             </GlassCard>
 
             <GlassCard className="rounded-[2rem]">
@@ -450,26 +451,4 @@ function estimateCost(range: string) {
     return numbers[0];
   }
   return Math.round((numbers[0] + numbers[1]) / 2);
-}
-
-function renderMarkdown(markdown: string) {
-  let html = markdown
-    .replace(/^### (.*$)/gim, "<h3>$1</h3>")
-    .replace(/^## (.*$)/gim, "<h2>$1</h2>")
-    .replace(/^# (.*$)/gim, "<h1>$1</h1>")
-    .replace(/\*\*(.*?)\*\*/gim, "<strong>$1</strong>")
-    .replace(/\*(.*?)\*/gim, "<em>$1</em>")
-    .replace(/^\- (.*$)/gim, "<li>$1</li>")
-    .replace(/\n\n/g, "</p><p>")
-    .replace(/\n/g, "<br />");
-
-  html = `<p>${html}</p>`
-    .replace(/<p><h/g, "<h")
-    .replace(/<\/h([1-3])><br \/><p>/g, "</h$1>")
-    .replace(/<p><li>/g, "<ul><li>")
-    .replace(/<\/li><br \/><li>/g, "</li><li>")
-    .replace(/<\/li><\/p>/g, "</li></ul>")
-    .replace(/<p><\/p>/g, "");
-
-  return { __html: html };
 }
