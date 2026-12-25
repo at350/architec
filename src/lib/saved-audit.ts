@@ -1,6 +1,7 @@
 import type { AuditResultsBundle } from "./audit-api";
 
 const STORAGE_KEY = "architec.audit-id";
+const RUNNING_KEY = "architec.running-audit-id";
 
 type SavedAudit =
   | { kind: "found"; results: AuditResultsBundle }
@@ -23,6 +24,23 @@ export function saveAuditId(auditId: string, storage: Pick<Storage, "setItem"> |
   } catch {
     // Storage is full or blocked.
   }
+}
+
+/** Remember the audit that runs now, so that a refresh of the page continues to wait for it. */
+export function saveRunningAuditId(auditId: string, storage: Pick<Storage, "setItem"> | null = getStorage()) {
+  try {
+    storage?.setItem(RUNNING_KEY, auditId);
+  } catch {
+    // Storage is full or blocked.
+  }
+}
+
+export function getRunningAuditId(storage: Pick<Storage, "getItem"> | null = getStorage()): string | null {
+  return storage?.getItem(RUNNING_KEY) ?? null;
+}
+
+export function forgetRunningAudit(storage: Pick<Storage, "removeItem"> | null = getStorage()) {
+  storage?.removeItem(RUNNING_KEY);
 }
 
 /** Get the results of the audit that this browser opened last. */
