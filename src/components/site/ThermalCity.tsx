@@ -3,11 +3,14 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 /** The tower that the camera moves to, as a part of the picture. */
-const TOWER = { x: 0.502, y: 0.44 };
+const TOWER = { x: 0.502, y: 0.52 };
+/** The hot exhausts on the roof: center, top, and width, as parts of the picture. */
+const EXHAUSTS = {
+  wide: [0.459, 0.315, 0.0057, 0.4731, 0.329, 0.0055, 0.4872, 0.344, 0.0056],
+  phone: [0.4139, 0.3891, 0.0111, 0.4431, 0.4, 0.0111, 0.473, 0.4102, 0.0117],
+};
 const PHONE = "(max-aspect-ratio: 4/5)";
-const SCAN_SECONDS = 2.4;
-/** Move the picture down by this part of its height, so that the tower does not hide the heading. */
-const LOWER = { phone: 0.09, desktop: 0.045 };
+const SCAN_SECONDS = 4.2;
 
 const VERTEX = `#version 300 es
 void main() {
@@ -15,78 +18,99 @@ void main() {
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+// data.r is the temperature, data.g is 1 on buildings and 0 in the sky, data.b is 1 near the camera.
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform sampler2D uPhoto, uHeat, uFront, uText;
+uniform sampler2D uPhoto, uData, uText;
 uniform vec2 uSize, uCenter, uSpan, uPointer, uLens;
-uniform float uTime, uScan, uThermal, uLensOn, uTextShow, uMotion;
+uniform vec3 uExhausts[3];
+uniform float uShape;
+uniform float uTime, uScan, uThermal, uLensOn, uTextShow;
 out vec4 result;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * .1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
+  f = f * f * f * (f * (f * 6. - 15.) + 10.);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+float cloud(vec2 p) { return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p * 4.3 + 19.) * .15; }
 
-// Cold to hot, like a thermal camera.
-vec3 camera(float t) {
-  vec3 c = mix(vec3(.027, .04, .09), vec3(.19, .05, .36), smoothstep(.03, .24, t));
-  c = mix(c, vec3(.72, .10, .33), smoothstep(.2, .42, t));
-  c = mix(c, vec3(1., .357, .122), smoothstep(.38, .62, t));
-  c = mix(c, vec3(1., .78, .3), smoothstep(.6, .84, t));
-  return mix(c, vec3(1., .98, .9), smoothstep(.84, 1., t));
+// The "iron" colors of a thermal camera, from cold to hot.
+vec3 iron(float t) {
+  vec3 c = mix(vec3(.014, .018, .066), vec3(.086, .04, .25), smoothstep(0., .13, t));
+  c = mix(c, vec3(.38, .047, .46), smoothstep(.12, .28, t));
+  c = mix(c, vec3(.71, .11, .36), smoothstep(.27, .43, t));
+  c = mix(c, vec3(.95, .33, .13), smoothstep(.42, .58, t));
+  c = mix(c, vec3(1., .64, .12), smoothstep(.57, .74, t));
+  c = mix(c, vec3(1., .88, .47), smoothstep(.73, .89, t));
+  return mix(c, vec3(1., .99, .94), smoothstep(.88, 1., t));
+}
+
+// Air from a hot exhaust goes up, becomes wider and cooler, and moves with the wind.
+float plume(vec2 uv, vec3 exhaust, float seed) {
+  vec2 p = vec2(uv.x - exhaust.x, (exhaust.y - uv.y) / uShape) / exhaust.z;
+  float up = p.y / 26.;
+  if (up < 0. || up > 1.) return 0.;
+  float sway = (noise(vec2(p.y * .11 - uTime * .55, seed)) - .5) * 9. * up;
+  float side = (p.x - sway - up * up * 8.) / (.5 + up * 4.2);
+  float curl = cloud(vec2(p.x * .3 + seed, p.y * .2 - uTime * 1.1));
+  float body = exp(-side * side) * smoothstep(up * .55 - .1, up * .45 + .5, curl);
+  return body * pow(1. - up, 1.4);
 }
 
 void main() {
   vec2 screen = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uSize;
+  float aspect = uSize.x / uSize.y;
   vec2 base = uCenter + (screen - .5) * uSpan;
-  // Near buildings move more than the sky.
-  float near = smoothstep(.42, 1., base.y);
-  vec2 uv = base + uPointer * uSpan * (.004 + .02 * near);
+  float near = textureLod(uData, base, 3.).b;
+  vec2 uv = base + uPointer * uSpan * (.003 + .016 * near);
 
   vec3 photo = texture(uPhoto, uv).rgb;
-  float front = texture(uFront, uv).r;
-  float bright = dot(photo, vec3(.3, .59, .11));
-  float blink = hash(floor(uv * vec2(420., 300.)));
-  photo *= 1. + uMotion * .4 * smoothstep(.25, .6, bright) * front * sin(uTime * (.6 + blink * 2.) + blink * 40.) * step(.6, blink);
-  // Darker sky, so that the white text is easy to read.
-  photo *= mix(vec3(.42, .46, .52), vec3(1.), front);
+  vec4 data = texture(uData, uv);
+  float front = smoothstep(.5, .85, data.g);
 
-  // Heat, and the warm air that goes up from it.
-  float heat = texture(uHeat, uv).r;
   float air = 0.;
-  for (int i = 1; i <= 7; i++) {
-    float up = float(i) / 7.;
-    float sway = noise(vec2(uv.x * 26., uv.y * 9. + uTime * .35) + up * 3.) - .5;
-    vec2 from = uv + vec2(sway * .035 * up, up * .17);
-    air += textureLod(uHeat, from, 3.2).r * pow(1. - up, 1.3);
-  }
-  float wisps = noise(vec2(uv.x * 34., uv.y * 13. + uTime * .6)) * .65 + noise(vec2(uv.x * 80., uv.y * 30. + uTime * 1.1)) * .35;
-  air *= .19 * smoothstep(.12, .85, wisps);
-  float warm = clamp(heat * .9 + air * mix(1.25, .45, front), 0., 1.);
-  vec3 thermal = camera(warm) + (hash(gl_FragCoord.xy + fract(uTime)) - .5) * .035;
+  for (int i = 0; i < 3; i++) air += plume(uv, uExhausts[i], float(i) * 11. + 3.);
+  air = min(air, 1.) * (1. - front);
 
-  // The first scan goes from left to right. The heat stays for a moment behind it.
-  float edge = uScan * 1.75 - .08 + (noise(vec2(screen.y * 6., 2.)) - .5) * .03;
+  // A thermal camera has fewer pixels and a little noise.
+  float heat = clamp((data.r - .04) / .8, 0., 1.);
+  // The scan goes from left to right. Cold parts go back to normal at once, and hot parts stay longer.
+  float edge = uScan * 2.15 - .06;
   float behind = edge - screen.x;
-  float seen = smoothstep(0., .02, behind);
-  float trail = seen * (1. - smoothstep(.1, .62, behind));
-  float line = exp(-abs(behind) * 210.) * step(uScan, .999);
+  float seen = smoothstep(0., .014, behind);
 
-  vec2 away = (screen - uLens) * vec2(uSize.x / uSize.y, 1.);
-  float wobble = (noise(away * 5. + uTime * .4) - .5) * .09;
-  float lens = uLensOn * (1. - smoothstep(.17, .3, length(away) + wobble));
-  float rise = smoothstep(0., .25, uThermal * 1.35 - (1. - screen.y) * .35 - .02);
-  float amount = clamp(max(max(trail, lens * seen), rise), 0., 1.);
+  // The camera needs a moment to adjust, so the picture is too hot directly behind the scan.
+  float level = clamp(heat * (1. + .55 * exp(-max(behind, 0.) * 16.) * step(uScan, .9995)) + air * .8 + (hash(floor(gl_FragCoord.xy * .5) + floor(uTime * 12.)) - .5) * .022, 0., 1.);
+  vec3 thermal = iron(level);
+  float stay = .16 + .95 * pow(level, 1.25);
+  float trail = seen * (1. - smoothstep(stay * .55, stay, behind)) * step(uScan, .9995);
 
-  // The text is behind the towers and in front of the sky.
-  float text = texture(uText, screen).r * uTextShow * (1. - front);
-  vec3 cool = photo * mix(.34, 1., seen);
+  float away = length((screen - uLens) * vec2(aspect, 1.));
+  float reach = .17 + .15 * level;
+  float lens = uLensOn * (1. - smoothstep(reach * .55, reach, away)) * seen;
+  float rise = smoothstep(0., .4, uThermal * 1.75 - (1. - screen.y) * .5 - (1. - level) * .45);
+  // The sky has no heat to show, so the scan and the lens change only the buildings and the hot air.
+  float amount = clamp(max(max(trail, lens) * front, rise), 0., 1.);
+  float glow = max(trail, lens) * smoothstep(0., .9, air) * .75 * (1. - rise);
+
+  // Thin evening steam, also without the thermal camera.
+  photo += vec3(.32, .3, .32) * air * .5;
+  vec3 cool = photo * mix(.42, 1., seen);
   vec3 color = mix(cool, thermal, amount);
-  vec3 ink = mix(vec3(1.), vec3(1., .93, .84), amount);
-  color = mix(color, ink, text * (1. - air * amount * .55));
-  color += vec3(1., .42, .16) * line * .9;
+  color = mix(color, iron(.27 + air * .24), glow);
+  float line = exp(-pow(behind / .0011, 2.)) * step(uScan, .9995);
+  color += vec3(1., .93, .86) * line * .32;
+
+  // The heading is behind the building and in front of the sky.
+  float text = texture(uText, screen).r * uTextShow * (1. - front);
+  color = mix(color, vec3(1.), text * (1. - air * .35));
+  color += (hash(gl_FragCoord.xy + 3.) - .5) / 255.;
   result = vec4(color, 1.);
 }`;
 
@@ -151,8 +175,8 @@ type Props = {
 };
 
 /**
- * A city at night, seen by a normal camera and by a thermal camera. The heat is an effect that
- * comes from the lights in the photo. It is not a measurement.
+ * A building in a city in the evening, and the same view through a thermal camera. Both pictures
+ * come from one 3D scene (art/landing/scene.py), which gives each material its own temperature.
  */
 export function ThermalCity({ sectionRef, headingRef }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -169,7 +193,7 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
     const program = gl && compile(gl);
     const textCanvas = document.createElement("canvas");
     const pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0, last: -1e9 };
-    const lens = { x: 0.62, y: 0.7 };
+    const lens = { x: 0.5, y: 0.62 };
     let picture = { width: 2400, height: 1600 };
     let quality = 1;
     let slowFrames = 0;
@@ -198,7 +222,7 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
 
     const uniform = (name: string) => (gl && program ? gl.getUniformLocation(program, name) : null);
     const at = Object.fromEntries(
-      ["uSize", "uCenter", "uSpan", "uPointer", "uLens", "uTime", "uScan", "uThermal", "uLensOn", "uTextShow", "uMotion"].map(
+      ["uSize", "uCenter", "uSpan", "uPointer", "uLens", "uTime", "uScan", "uThermal", "uLensOn", "uTextShow", "uExhausts", "uShape"].map(
         (name) => [name, uniform(name)],
       ),
     );
@@ -223,7 +247,7 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       // The heading is always sharp, also when the picture has fewer pixels.
       drawHeading(textCanvas, heading, canvas.getBoundingClientRect(), Math.min(window.devicePixelRatio || 1, 2));
-      upload(3, "uText", textCanvas, false);
+      upload(2, "uText", textCanvas, false);
     };
 
     const draw = (now: number) => {
@@ -231,13 +255,14 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
       const time = still ? 4 : (now - started) / 1000;
       const scroll = progress();
       const travel = still ? 0 : scroll * scroll * (3 - 2 * scroll);
-      const zoom = 1 + travel * 1.5;
+      const zoom = 1 + travel * 0.75;
       const cover = Math.max(canvas.width / picture.width, canvas.height / picture.height);
       const spanX = canvas.width / (picture.width * cover);
       const spanY = canvas.height / (picture.height * cover);
       const keep = (value: number, span: number) => Math.min(1 - span / 2, Math.max(span / 2, value));
       const centerX = keep(TOWER.x, spanX);
-      const centerY = keep(0.54, spanY) - (phone.matches ? LOWER.phone : LOWER.desktop) * spanY;
+      // Show the top of the picture, so that the tower does not hide the heading on a wide screen.
+      const centerY = spanY / 2;
 
       if (!still) {
         // The same speed on each screen, also if it shows 120 pictures each second.
@@ -260,11 +285,10 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
       gl.uniform2f(at.uPointer, pointer.smoothX, pointer.smoothY);
       gl.uniform2f(at.uLens, lens.x, lens.y);
       gl.uniform1f(at.uTime, time);
-      gl.uniform1f(at.uScan, scan * scan * (3 - 2 * scan));
-      gl.uniform1f(at.uThermal, Math.min(1, scroll * 1.9));
-      gl.uniform1f(at.uLensOn, still ? 1 : Math.min(1, Math.max(0, time - SCAN_SECONDS * 0.8)));
+      gl.uniform1f(at.uScan, scan * (0.55 + 0.45 * scan));
+      gl.uniform1f(at.uThermal, Math.min(1, scroll * 1.8));
+      gl.uniform1f(at.uLensOn, still ? 1 : Math.min(1, Math.max(0, (time - SCAN_SECONDS * 0.7) / 1.4)));
       gl.uniform1f(at.uTextShow, Math.max(0, 1 - scroll * 3.4));
-      gl.uniform1f(at.uMotion, still ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
@@ -318,18 +342,18 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
 
     const load = async () => {
       const suffix = phone.matches ? "-phone" : "";
-      const [photo, heat, front] = await Promise.all([
+      const [photo, data] = await Promise.all([
         loadImage(`/landing/city${suffix}.webp`),
-        loadImage(`/landing/heat${suffix}.webp`),
-        loadImage(`/landing/front${suffix}.webp`),
+        loadImage(`/landing/data${suffix}.webp`),
         document.fonts.ready,
       ]);
       if (stopped || !gl || !program) return;
       picture = { width: photo.naturalWidth, height: photo.naturalHeight };
       gl.useProgram(program);
+      gl.uniform3fv(at.uExhausts, suffix ? EXHAUSTS.phone : EXHAUSTS.wide);
+      gl.uniform1f(at.uShape, picture.width / picture.height);
       upload(0, "uPhoto", photo, true);
-      upload(1, "uHeat", heat, true);
-      upload(2, "uFront", front, true);
+      upload(1, "uData", data, true);
       resize();
       if (!ready) started = performance.now();
       ready = true;
@@ -394,7 +418,7 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
           src="/landing/city.webp"
           alt=""
           fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover origin-top scale-110 object-[50%_60%] brightness-[.36] portrait:scale-[1.2]"
+          className="absolute inset-0 h-full w-full object-cover object-top brightness-[.42]"
         />
       </picture>
       <canvas

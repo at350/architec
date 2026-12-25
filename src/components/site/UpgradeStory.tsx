@@ -2,41 +2,41 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ContourBuilding, type BuildingFocus } from "@/components/site/ContourBuilding";
+import { XrayBuilding, type BuildingSystem } from "@/components/site/XrayBuilding";
 import type { ECMRecommendation } from "@/lib/audit-api";
 import { formatMoney, formatPayback } from "@/lib/format";
 
-/** Which part of the drawing goes with each upgrade in the sample audit. */
-const STORY: Array<{ match: string; focus: BuildingFocus; text: string }> = [
+/** Which building system goes with each upgrade in the sample audit. */
+const STORY: Array<{ match: string; system: BuildingSystem; text: string }> = [
   {
     match: "retro-commissioning",
-    focus: "whole",
+    system: "air",
     text: "Schedules and controls drift over the years, and equipment runs in empty rooms. Set them correctly again before you buy anything new.",
   },
   {
     match: "Cooling",
-    focus: "cooling",
+    system: "power",
     text: "Cooling makes the summer electricity peak. Run the cooling equipment and fans in a better sequence, with better temperature control.",
   },
   {
     match: "Heating",
-    focus: "heating",
+    system: "heat",
     text: "Heating takes most of the energy. Repair the valves, and lower the water temperature when it is mild outside.",
   },
   {
     match: "Demand",
-    focus: "demand",
+    system: "power",
     text: "When large machines start at the same time, the utility charges for that peak. Start them one after the other.",
   },
   {
     match: "Steam",
-    focus: "heating",
+    system: "steam",
     text: "Heat escapes on its way to the rooms. Repair the steam traps, and put insulation on the pipes.",
   },
 ];
 
 export function UpgradeStory({ recommendations }: { recommendations: ECMRecommendation[] }) {
-  const [focus, setFocus] = useState<BuildingFocus>("roof");
+  const [system, setSystem] = useState<BuildingSystem>("solid");
   const introRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<Array<HTMLLIElement | null>>([]);
 
@@ -45,15 +45,15 @@ export function UpgradeStory({ recommendations }: { recommendations: ECMRecommen
     return upgrade ? [{ ...story, upgrade }] : [];
   }).sort((a, b) => b.upgrade.estimated_savings_usd - a.upgrade.estimated_savings_usd);
 
-  // The upgrade at the middle of the screen controls the drawing.
+  // The upgrade a little below the middle of the screen controls the picture.
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries.find((item) => item.isIntersecting);
-        const next = (entry?.target as HTMLElement | undefined)?.dataset.focus;
-        if (next) setFocus(next as BuildingFocus);
+        const next = (entry?.target as HTMLElement | undefined)?.dataset.system;
+        if (next) setSystem(next as BuildingSystem);
       },
-      { rootMargin: "-50% 0px -50% 0px" },
+      { rootMargin: "-60% 0px -40% 0px" },
     );
     [introRef.current, ...itemsRef.current].forEach((element) => element && observer.observe(element));
     return () => observer.disconnect();
@@ -61,10 +61,10 @@ export function UpgradeStory({ recommendations }: { recommendations: ECMRecommen
 
   return (
     <section className="relative -mt-px bg-ink text-white">
-      <div className="mx-auto grid max-w-[80rem] px-5 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="mx-auto max-w-[80rem] px-5 sm:px-8 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div
           ref={introRef}
-          data-focus="roof"
+          data-system="solid"
           className="flex flex-col justify-center pb-6 pt-24 lg:min-h-[80svh] lg:pb-24 lg:pt-28"
         >
           <h2 className="title max-w-md">{upgrades.length} upgrades that Architec found in one building</h2>
@@ -73,22 +73,22 @@ export function UpgradeStory({ recommendations }: { recommendations: ECMRecommen
           </p>
         </div>
 
-        <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <ContourBuilding
-            focus={focus}
-            className="block h-[25rem] [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)] w-full lg:sticky lg:top-0 lg:-mr-8 lg:h-svh lg:w-[calc(100%+2rem)]"
+        <div className="max-lg:contents lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <XrayBuilding
+            system={system}
+            className="sticky top-0 z-10 h-[46svh] bg-linear-to-b from-ink from-90% to-transparent lg:h-svh lg:bg-none"
           />
         </div>
 
         <div className="pb-20 pt-8 lg:pb-[24vh] lg:pt-[8vh]">
           <ol className="space-y-14 lg:space-y-[26vh]">
-            {upgrades.map(({ focus: itemFocus, text, upgrade }, index) => (
+            {upgrades.map(({ system: itemSystem, text, upgrade }, index) => (
               <li
                 key={upgrade.recommendation_id}
                 ref={(element) => {
                   itemsRef.current[index] = element;
                 }}
-                data-focus={itemFocus}
+                data-system={itemSystem}
               >
                 <p className="figure text-4xl text-heat sm:text-5xl">{formatMoney(upgrade.estimated_savings_usd)}</p>
                 <p className="mt-2 text-white/70">
