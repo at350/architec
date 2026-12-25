@@ -175,8 +175,8 @@ function ReportContent() {
 
   const financialData = Array.from({ length: 11 }, (_, year) => ({
     year: `Y${year}`,
-    upgrade: year === 0 ? 0 : -upfrontCost + annualSavings * year,
-    nothing: annualSavings * year,
+    upgrade: -upfrontCost + annualSavings * year,
+    nothing: 0,
   }));
 
   const nextSteps = activeRecommendations.slice(0, 3).map((recommendation, index) => ({

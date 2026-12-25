@@ -6,6 +6,7 @@ from datetime import date, datetime
 from math import asin, cos, pi, radians, sin, sqrt
 from urllib import error, parse, request
 
+from ..analytics.degree_days import REFERENCE_BASE_F, estimate_degree_days
 from ..config import settings
 from ..schemas import BuildingProfile, WeatherMonthFeature
 from .weather_fixtures import save_fixture, try_load_fixture_by_month
@@ -91,8 +92,7 @@ class WeatherService:
             month_num = int(month.split("-")[1])
             seasonal = cos(((month_num - 1) / 12) * 2 * pi)
             avg_temp = 60 - (lat_factor * 18 * seasonal)
-            hdd = max(0.0, (65 - avg_temp) * 30 / 24)
-            cdd = max(0.0, (avg_temp - 65) * 30 / 24)
+            hdd, cdd = estimate_degree_days(month, avg_temp, REFERENCE_BASE_F)
             features.append(
                 WeatherMonthFeature(
                     month=month,

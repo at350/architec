@@ -87,7 +87,7 @@ class ThermalModelService:
         
         avg_hdd = sum(w.hdd for w in weather) / max(len(weather), 1)
         avg_cdd = sum(w.cdd for w in weather) / max(len(weather), 1)
-        climate_swing = 0.7 + (avg_hdd + avg_cdd) / 120.0
+        climate_swing = 0.7 + (avg_hdd + avg_cdd) / 2880.0
         
         occupancy_gain = compute_occupancy_gain_factor(analysis, building)
         heating_pressure = getattr(analysis, "heatingPercent", 0.0) / 100.0
