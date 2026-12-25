@@ -99,7 +99,7 @@ export default function AuditWizard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
-  const [stepError, setStepError] = useState("");
+  const [showStepError, setShowStepError] = useState(false);
   const skipNextAutocompleteRef = useRef(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -302,25 +302,29 @@ export default function AuditWizard() {
   };
 
   const goToStep = (step: number) => {
-    setStepError("");
+    setShowStepError(false);
     setActiveStep(step);
     // Moves the keyboard and the screen reader to the new step.
     requestAnimationFrame(() => stepHeadingRef.current?.focus());
   };
 
+  // The message goes away by itself when the visitor fills in the field.
+  const missingNow = getMissingFields(buildingInfo, activeStep);
+  const showInvalid = (field: string) => showStepError && missingNow.includes(field);
+  const stepError =
+    !showStepError || missingNow.length === 0
+      ? ""
+      : activeStep === 0
+        ? "Search for your building and select it in the list."
+        : `Add the ${missingNow.join(", ")}.`;
+
   const continueToNextStep = () => {
-    const missing = getMissingFields(buildingInfo, activeStep);
-    if (missing.length > 0) {
-      setStepError(
-        activeStep === 0 ? "Search for your building and select it in the list." : `Add the ${missing.join(", ")}.`,
-      );
+    if (missingNow.length > 0) {
+      setShowStepError(true);
       return;
     }
     goToStep(activeStep + 1);
   };
-
-  const showInvalid = (field: string) =>
-    stepError !== "" && getMissingFields(buildingInfo, activeStep).includes(field);
 
   if (isSubmitting) {
     return (
@@ -393,7 +397,7 @@ export default function AuditWizard() {
                     skipNextAutocompleteRef.current = false;
                     setAddressSearch(event.target.value);
                     setLocationError("");
-                    setStepError("");
+                    setShowStepError(false);
                   }}
                   aria-label="Address or name of the building"
                   aria-invalid={showInvalid("location")}
@@ -413,7 +417,7 @@ export default function AuditWizard() {
                       <button
                         type="button"
                         onClick={() => {
-                          setStepError("");
+                          setShowStepError(false);
                           selectLocation(feature);
                         }}
                         className="w-full cursor-pointer px-4 py-3 text-left hover:bg-page focus-visible:-outline-offset-2"
