@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,13 +20,17 @@ def load_response_text(operation: str) -> str:
     if not path.is_file():
         raise FileNotFoundError(
             f"Gemini fixture missing for {operation!r} at {path}. "
-            "Run once with PROD=true to record (fixtures are written on each live call)."
+            "Run once with PROD=true and AUDITAI_RECORD_GEMINI=true to record."
         )
     envelope = json.loads(path.read_text(encoding="utf-8"))
     text = envelope.get("response_text")
     if not isinstance(text, str):
         raise ValueError(f"Fixture {path} has no string response_text")
     return text
+
+
+def recording_enabled() -> bool:
+    return os.getenv("AUDITAI_RECORD_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def save_recording(
@@ -35,6 +40,9 @@ def save_recording(
     request_summary: dict[str, Any],
     response_text: str,
 ) -> None:
+    """Keep a live call for playback, only if the developer asks for it: it contains customer data."""
+    if not recording_enabled():
+        return
     RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
     envelope = {
         "operation": operation,

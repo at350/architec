@@ -13,7 +13,8 @@ from .analytics.annual import (
     missing_calendar_months,
 )
 from .analytics.anomaly import detect_anomalies
-from .analytics.costs import fill_missing_costs
+from .analytics.costs import electric_gas_price_ratio, fill_missing_costs, fuel_costs
+from .analytics.emissions import electricity_tons, gas_tons, nearest_grid_region
 from .analytics.peer import PeerClusterService
 from .analytics.prism import (
     KWH_TO_KBTU,
@@ -114,7 +115,7 @@ class AuditPipeline:
             anomalies = detect_anomalies(normalized, weather)
             anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
-            annual = build_annual_months(normalized, weather, anomaly_months)
+            annual = build_annual_months(normalized, weather, anomaly_months, electric_gas_price_ratio(normalized))
             self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
             if building.buildingType == "multifamily":
                 warnings.append(
@@ -283,6 +284,8 @@ class AuditPipeline:
                     therms=max(0, round(reading.therms, 2)),
                     peak_kw=round(reading.peak_kw, 2) if reading.peak_kw is not None else None,
                     cost=max(0, round(reading.cost, 2)),
+                    electric_cost=reading.electric_cost,
+                    gas_cost=reading.gas_cost,
                     confidence=reading.confidence,
                     warnings=list(reading.extraction_notes),
                     source_document_ids=[reading.source_document_id],
@@ -313,6 +316,8 @@ class AuditPipeline:
             therms=gas.therms,
             peak_kw=electric.peak_kw,
             cost=round(electric.cost + gas.cost, 2),
+            electric_cost=fuel_costs(electric)[0],
+            gas_cost=fuel_costs(gas)[1],
             confidence=min(electric.confidence, gas.confidence),
             warnings=list(dict.fromkeys(electric.warnings + gas.warnings)),
             source_document_ids=list(dict.fromkeys(electric.source_document_ids + gas.source_document_ids)),
@@ -420,6 +425,7 @@ class AuditPipeline:
         cooling_percent = (cooling_total / max(modeled_energy, 1)) * 100
         load_factor = self._load_factor(readings)
         site_eui = total_energy / max(building.squareFeet, 1)
+        grid_region = nearest_grid_region(building.lat, building.lng)
         excess_cost = max(0.0, (site_eui - peer.median_eui) * building.squareFeet * (total_cost / max(total_energy, 1)))
         annual_savings = min(total_cost * 0.30, excess_cost * 0.40)
 
@@ -445,8 +451,12 @@ class AuditPipeline:
             peerPercentile=peer.percentile,
             clusterLabel=peer.archetype_label,
             climateZone=peer.climate_zone,
+            electricityEmissionsTons=round(electricity_tons(total_electricity, grid_region), 1),
+            gasEmissionsTons=round(gas_tons(total_gas), 1),
+            gridRegion=grid_region,
             anomalyCount=sum(1 for row in monthly_breakdown if row.isAnomaly),
             prism=prism,
+            electricGasPriceRatio=round(electric_gas_price_ratio(readings), 3),
         )
 
     def _load_factor(self, readings: list[NormalizedUtilityReading]) -> float | None:

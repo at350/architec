@@ -45,10 +45,16 @@ export interface AnalysisResults {
   peerPercentile?: number;
   clusterLabel?: string;
   climateZone?: string;
+  /** Metric tons of CO2 equivalent for each year. Older audits do not have them. */
+  electricityEmissionsTons?: number | null;
+  gasEmissionsTons?: number | null;
+  gridRegion?: string | null;
   anomalyCount?: number;
   prism?: {
     base_temperature_f: number;
     r_squared: number;
+    /** Typical monthly difference between the model and the bills. Older audits do not have it. */
+    cv_rmse?: number | null;
     baseload_kbtu_per_month: number;
     heating_slope_kbtu_per_hdd: number;
     cooling_slope_kbtu_per_cdd: number;
