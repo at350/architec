@@ -4,6 +4,7 @@ import threading
 import unittest
 from pathlib import Path
 
+from backend.app.ai_budget import AIBudget, AIBudgetReached
 from backend.app.db import PostgresDatabase, connect, init_db
 from backend.app.repository import AuditRepository
 from backend.app.storage import DocumentStorageService
@@ -69,6 +70,16 @@ class SqliteDatabaseTest(DatabaseTestCase):
         audit_id, _, _ = self.repository.create_audit(make_building())
         document = self.repository.save_uploaded_bytes(audit_id, "bill.pdf", "application/pdf", b"%PDF")
         self.assertEqual(self.repository.list_documents(audit_id), [document])
+
+    def test_calls_at_the_same_time_keep_the_ai_limit(self) -> None:
+        budget = AIBudget(self.conn, monthly_limit_usd=5, input_usd_per_million=1, output_usd_per_million=1)
+
+        def call() -> None:
+            budget.reserve(model="m", input_tokens=1_000_000, max_output_tokens=0)
+
+        errors = self.run_in_threads([call] * 8)
+        self.assertEqual([type(error) for error in errors], [AIBudgetReached] * 3)
+        self.assertEqual(budget.spent_this_month(), 5)
 
     def test_lists_are_replaced_and_keep_their_order(self) -> None:
         audit_id, _, _ = self.repository.create_audit(make_building())
