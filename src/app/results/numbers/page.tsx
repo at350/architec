@@ -10,7 +10,7 @@ import { useAudit } from "@/context/AuditContext";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { waitForAudit } from "@/lib/audit-polling";
 import { messageForError, requestJson } from "@/lib/audit-request";
-import { readTypedMonths, toTypedMonths } from "@/lib/typed-readings";
+import { correctReading, readTypedMonths, toTypedMonths } from "@/lib/typed-readings";
 
 export default function CorrectNumbersPage() {
   return (
@@ -22,7 +22,7 @@ export default function CorrectNumbersPage() {
 
 function CorrectNumbers() {
   const router = useRouter();
-  const { auditId, utilityReadings, setAuditResults } = useAudit();
+  const { auditId, analysisResults, utilityReadings, setAuditResults } = useAudit();
   const [{ months, values: readValues }] = useState(() => toTypedMonths(utilityReadings));
   const [values, setValues] = useState(readValues);
   const [showError, setShowError] = useState(false);
@@ -45,16 +45,12 @@ function CorrectNumbers() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          readings: typed.readings.map(({ month, kwh, therms, cost }) => ({
-            // Keeps the values that the table does not show, such as the peak demand.
-            ...utilityReadings.find((reading) => reading.month === month),
-            month,
-            kwh,
-            therms,
-            cost,
-            // The visitor checked these numbers.
-            confidence: 1,
-          })),
+          readings: typed.readings.map((reading) =>
+            correctReading(
+              utilityReadings.find((saved) => saved.month === reading.month),
+              reading,
+            ),
+          ),
         }),
       });
       await waitForAudit({
@@ -80,6 +76,7 @@ function CorrectNumbers() {
         <MonthlyNumbers
           months={months}
           values={values}
+          fuelName={analysisResults?.fuelMix ? "Fuels" : "Gas"}
           invalidFields={showError ? typed.invalidFields : []}
           onValuesChange={setValues}
         />

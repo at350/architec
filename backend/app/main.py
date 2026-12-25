@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
@@ -7,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .ai_budget import AIBudget
 from .analytics.peer import PeerClusterService
+from .cleanup import start_cleanup
 from .config import settings
 from .db import connect, init_db
 from .limits import MEGABYTE, BodyLimitMiddleware, detect_file_type
@@ -21,7 +25,21 @@ from .services.weather import WeatherService
 from .usage import DailyLimitReached, VisitorUsage, normalize_visitor
 
 
-app = FastAPI(title=settings.app_name)
+logger = logging.getLogger("auditai.api")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.keep_audits_days <= 0:
+        yield
+        return
+    max_age = timedelta(days=settings.keep_audits_days)
+    stop = start_cleanup(lambda: repository.delete_audits_older_than(max_age))
+    yield
+    stop.set()
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.add_middleware(BodyLimitMiddleware)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
 conn = connect(settings.database_url or settings.database_path)
@@ -142,7 +160,7 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
         if file_type is None:
             raise HTTPException(
                 status_code=415,
-                detail=f"{upload.filename} is not a PDF, PNG, JPEG or WebP file. Upload your bills in one of these formats.",
+                detail=f"{upload.filename} is not a PDF, PNG, JPEG, WebP or HEIC file. Upload your bills in one of these formats.",
             )
         file_types.append(file_type)
     uploaded = []
@@ -184,6 +202,18 @@ def audit_results(audit_id: str):
         return repository.get_results(audit_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@audit_router.delete("", status_code=204)
+def delete_audit(audit_id: str) -> None:
+    status = repository.get_status(audit_id)
+    if queue.is_running(audit_id) or status.status == "running" or status.stage == "queued":
+        raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then delete it.")
+    try:
+        repository.delete_audit(audit_id)
+    except (OSError, RuntimeError) as exc:
+        logger.exception("Audit %s could not be deleted", audit_id)
+        raise HTTPException(status_code=503, detail="The audit could not be deleted. Try again in a few minutes.") from exc
 
 
 @audit_router.post("/readings/review")
