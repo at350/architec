@@ -52,12 +52,10 @@ class Settings:
     database_path: Path = DATA_DIR / "auditai.db"
     upload_dir: Path = UPLOAD_DIR
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     noaa_api_token: str = os.getenv("NOAA_API_TOKEN", "")
     supabase_url: str = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     supabase_storage_bucket: str = os.getenv("SUPABASE_STORAGE_BUCKET", "audit-documents")
-    default_reasoning_provider: str = os.getenv("AUDITAI_REASONING_PROVIDER", "gemini")
     # Use exact model names. A "-latest" name can change its model and price without a release.
     ocr_model: str = os.getenv("AUDITAI_OCR_MODEL", "gemini-3.8-flash")
     reasoning_model: str = os.getenv("AUDITAI_REASONING_MODEL", "gemini-3.8-flash")

@@ -29,7 +29,6 @@ AUDIT_ROUTES = [
     ("GET", "status"),
     ("GET", "results"),
     ("POST", "readings/review"),
-    ("GET", "scene"),
 ]
 
 
