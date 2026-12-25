@@ -13,7 +13,9 @@ import { MapUnavailable } from "@/components/visualization/MapUnavailable";
 import { MAP_STYLE_LIGHT } from "@/lib/map-config";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
+import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
+import { messageForError, requestJson } from "@/lib/audit-request";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
 
@@ -70,21 +72,6 @@ function getLocationProfilePreset(feature: LocationSuggestion): Partial<Building
     return TECH_INSTITUTE_PROFILE_PRESET;
   }
   return {};
-}
-
-/** What the visitor must still fill in, for each step. An empty list means that the step is complete. */
-function getMissingFields(buildingInfo: BuildingInfo, step: number): string[] {
-  const missing: string[] = [];
-  if (step === 0 && !buildingInfo.address.trim()) {
-    missing.push("location");
-  }
-  if (step === 1) {
-    if (buildingInfo.squareFeet <= 0) missing.push("floor area");
-    if (buildingInfo.yearBuilt < 1800) missing.push("year of construction");
-    if (buildingInfo.floors <= 0) missing.push("number of floors");
-    if (buildingInfo.operatingHours <= 0) missing.push("opening hours");
-  }
-  return missing;
 }
 
 export default function AuditWizard() {
@@ -217,9 +204,10 @@ export default function AuditWizard() {
   };
 
   const runFullAnalysis = async () => {
-    const missing = steps.flatMap((_, step) => getMissingFields(buildingInfo, step));
-    if (missing.length > 0) {
-      setAnalysisError(`Add the ${missing.join(", ")} before you run the audit.`);
+    const firstWrongStep = steps.findIndex((_, step) => checkStep(buildingInfo, step).message !== "");
+    if (firstWrongStep !== -1) {
+      goToStep(firstWrongStep);
+      setShowStepError(true);
       return;
     }
 
@@ -233,87 +221,54 @@ export default function AuditWizard() {
     setAnalysisError("");
 
     try {
-      const createResponse = await fetch("/api/audits", {
+      const { audit_id: auditId } = await requestJson<{ audit_id: string }>("/api/audits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ building: buildingInfo }),
       });
-      const createData = await createResponse.json();
-      if (!createResponse.ok) {
-        throw new Error(createData.error || createData.detail || "Failed to create audit");
-      }
-
-      const auditId = createData.audit_id as string;
       setAuditId(auditId);
 
       const uploadFormData = new FormData();
       files.forEach((file) => uploadFormData.append("files", file));
       setAnalysisStage(1);
-      const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
-        method: "POST",
-        body: uploadFormData,
-      });
-      const uploadData = await uploadResponse.json();
-      if (!uploadResponse.ok) {
-        throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
-      }
+      await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
 
-      const runResponse = await fetch(`/api/audits/${auditId}/run`, { method: "POST" });
-      const runData = await runResponse.json();
-      if (!runResponse.ok) {
-        throw new Error(runData.error || runData.detail || "Failed to queue audit");
-      }
+      await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
 
       await waitForAudit({
-        getStatus: async () => {
-          const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
-          const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
-          if (!statusResponse.ok) {
-            throw new Error(statusData.detail || "Failed to fetch audit status");
-          }
-          return statusData;
-        },
+        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
         onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
       });
 
-      const resultsResponse = await fetch(`/api/audits/${auditId}/results`, { cache: "no-store" });
-      const resultsData = await resultsResponse.json();
-      if (!resultsResponse.ok) {
-        throw new Error(resultsData.error || resultsData.detail || "Failed to fetch audit results");
-      }
-
-      setAuditResults(resultsData as AuditResultsBundle);
+      setAuditResults(
+        await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" }),
+      );
       setAnalysisStage(4);
 
       setTimeout(() => {
         router.push("/results");
       }, 900);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Analysis failed";
-      setAnalysisError(message);
+      setAnalysisError(messageForError(error));
       setIsSubmitting(false);
     }
   };
 
   const goToStep = (step: number) => {
     setShowStepError(false);
+    setAnalysisError("");
     setActiveStep(step);
     // Moves the keyboard and the screen reader to the new step.
     requestAnimationFrame(() => stepHeadingRef.current?.focus());
   };
 
-  // The message goes away by itself when the visitor fills in the field.
-  const missingNow = getMissingFields(buildingInfo, activeStep);
-  const showInvalid = (field: string) => showStepError && missingNow.includes(field);
-  const stepError =
-    !showStepError || missingNow.length === 0
-      ? ""
-      : activeStep === 0
-        ? "Search for your building and select it in the list."
-        : `Add the ${missingNow.join(", ")}.`;
+  // The message goes away by itself when the visitor corrects the field.
+  const { message: stepMessage, invalidFields } = checkStep(buildingInfo, activeStep);
+  const showInvalid = (field: string) => showStepError && invalidFields.includes(field);
+  const stepError = showStepError ? stepMessage : "";
 
   const continueToNextStep = () => {
-    if (missingNow.length > 0) {
+    if (stepMessage) {
       setShowStepError(true);
       return;
     }
@@ -398,7 +353,7 @@ export default function AuditWizard() {
                     setShowStepError(false);
                   }}
                   aria-label="Address or name of the building"
-                  aria-invalid={showInvalid("location")}
+                  aria-invalid={showInvalid("address")}
                   autoComplete="off"
                   placeholder="For example, 233 S Wacker Dr, Chicago"
                   className="field flex-1"
@@ -498,35 +453,39 @@ export default function AuditWizard() {
                 <NumberField
                   label="Floor area"
                   unit="square feet, all floors"
+                  name="squareFeet"
                   value={buildingInfo.squareFeet}
-                  invalid={showInvalid("floor area")}
+                  invalid={showInvalid("squareFeet")}
                   onChange={(squareFeet) => setBuildingInfo({ squareFeet })}
                 />
                 <NumberField
                   label="Year of construction"
+                  name="yearBuilt"
                   value={buildingInfo.yearBuilt}
-                  invalid={showInvalid("year of construction")}
+                  invalid={showInvalid("yearBuilt")}
                   onChange={(yearBuilt) => setBuildingInfo({ yearBuilt })}
                 />
                 <NumberField
                   label="Number of floors"
+                  name="floors"
                   value={buildingInfo.floors}
-                  invalid={showInvalid("number of floors")}
+                  invalid={showInvalid("floors")}
                   onChange={(floors) => setBuildingInfo({ floors })}
                 />
                 <NumberField
                   label="Opening hours"
                   unit="hours each week"
-                  max={168}
+                  name="operatingHours"
                   value={buildingInfo.operatingHours}
-                  invalid={showInvalid("opening hours")}
+                  invalid={showInvalid("operatingHours")}
                   onChange={(operatingHours) => setBuildingInfo({ operatingHours })}
                 />
                 <NumberField
                   label="Usual occupancy"
                   unit="% of capacity"
-                  max={100}
+                  name="occupancy"
                   value={buildingInfo.occupancy}
+                  invalid={showInvalid("occupancy")}
                   onChange={(occupancy) => setBuildingInfo({ occupancy })}
                 />
               </div>
@@ -663,16 +622,16 @@ function FormField({ label, unit, children }: { label: string; unit?: string; ch
 function NumberField({
   label,
   unit,
+  name,
   value,
-  max,
   invalid,
   onChange,
 }: {
   label: string;
   unit?: string;
+  name: NumberFieldName;
   value: number;
-  max?: number;
-  invalid?: boolean;
+  invalid: boolean;
   onChange: (value: number) => void;
 }) {
   return (
@@ -680,14 +639,11 @@ function NumberField({
       <input
         type="number"
         inputMode="numeric"
-        min={0}
-        max={max}
+        min={NUMBER_FIELDS[name].min}
+        max={NUMBER_FIELDS[name].max}
         value={value || ""}
         aria-invalid={invalid}
-        onChange={(event) => {
-          const next = Math.max(0, Number(event.target.value) || 0);
-          onChange(max === undefined ? next : Math.min(next, max));
-        }}
+        onChange={(event) => onChange(parseWholeNumber(event.target.value))}
         className="field tabular"
       />
     </FormField>
