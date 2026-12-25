@@ -57,21 +57,20 @@ class AuditPipeline:
         try:
             self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
             documents = self.repository.list_documents(audit_id)
+            if not documents:
+                raise RuntimeError("Upload a minimum of one utility bill to start the audit.")
             raw_readings = self._extract_documents(documents)
             self.repository.save_raw_readings(audit_id, raw_readings)
 
             self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
             normalized = self._normalize_readings(raw_readings, warnings)
             if not normalized:
-                if documents:
-                    if any(self._is_image_document(document) for document in documents):
-                        raise RuntimeError(
-                            "No utility data could be extracted from the uploaded images. "
-                            "Configure GEMINI_API_KEY for image OCR, or upload embedded-text PDFs."
-                        )
-                    raise RuntimeError("No utility data could be extracted from the uploaded files.")
-                normalized = self._build_demo_readings()
-                warnings.append("No files were uploaded. Demo readings were generated so the pipeline could complete.")
+                if any(self._is_image_document(document) for document in documents):
+                    raise RuntimeError(
+                        "No utility data could be extracted from the uploaded images. "
+                        "Configure GEMINI_API_KEY for image OCR, or upload embedded-text PDFs."
+                    )
+                raise RuntimeError("No utility data could be extracted from the uploaded files.")
             self.repository.save_normalized_readings(audit_id, normalized)
 
             self.repository.update_status(audit_id, status="running", stage="weather", progress=40, warnings=warnings)
@@ -83,9 +82,7 @@ class AuditPipeline:
 
             self.repository.update_status(audit_id, status="running", stage="analytics", progress=60, warnings=warnings)
             anomalies = detect_anomalies(normalized, weather)
-            anomaly_months = set()
-            if self._should_exclude_anomalies_from_prism(normalized):
-                anomaly_months = {signal.month for signal in anomalies if signal.flagged}
+            anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
             annual = build_annual_months(normalized, weather, anomaly_months)
             peer = self.peer_service.assign(building, self._compute_site_eui(annual, building), self.weather_service.derive_climate_zone(building))
@@ -222,33 +219,6 @@ class AuditPipeline:
         ):
             if months and len(months) < len(readings):
                 warnings.append(f"The bills show no {fuel} use for {', '.join(months)}. Make sure that no bill is missing.")
-
-    def _build_demo_readings(self) -> list[NormalizedUtilityReading]:
-        months = []
-        for month_num in range(1, 13):
-            is_summer = month_num in {6, 7, 8, 9}
-            is_winter = month_num in {1, 2, 3, 11, 12}
-            months.append(
-                NormalizedUtilityReading(
-                    month=f"2025-{month_num:02d}",
-                    kwh=9000 + (3200 if is_summer else 0),
-                    therms=120 + (280 if is_winter else 0),
-                    peak_kw=18 + (4 if is_summer else 0),
-                    cost=1400 + (350 if is_summer or is_winter else 0),
-                    confidence=0.2,
-                    warnings=["Generated demo reading"],
-                    source_document_ids=[],
-                )
-            )
-        return months
-
-    def _should_exclude_anomalies_from_prism(self, readings: list[NormalizedUtilityReading]) -> bool:
-        # Keep anomaly detection/reporting for demo runs, but avoid removing the synthetic
-        # seasonal months from PRISM because the generated dataset is intentionally stylized.
-        return not all(
-            not reading.source_document_ids and "Generated demo reading" in reading.warnings
-            for reading in readings
-        )
 
     def _compute_site_eui(self, annual: list[AnnualMonth], building: BuildingProfile) -> float:
         total_energy = sum((reading.kwh * KWH_TO_KBTU) + (reading.therms * THERMS_TO_KBTU) for reading in annual)

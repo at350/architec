@@ -33,7 +33,7 @@ def run_audit(readings: list[OCRReading], building=None):
     """Run the full pipeline without network, database or AI. Return the mock repository."""
     repository = MagicMock()
     repository.get_building.return_value = building or make_building()
-    repository.list_documents.return_value = [MagicMock()] if readings else []
+    repository.list_documents.return_value = [MagicMock()]
     ocr = MagicMock()
     ocr.extract.return_value.readings = readings
     weather = WeatherService()
@@ -115,10 +115,15 @@ class AuditPipelineTests(unittest.TestCase):
         self.assertEqual(len(normalized), 12)
         self.assertGreater(normalized[0].kwh, 1)
 
-    def test_audit_without_files_uses_demo_readings(self):
-        status = run_audit([]).update_status.call_args.kwargs
-        self.assertEqual(len(status["warnings"]), 1)
-        self.assertIn("Demo readings", status["warnings"][0])
+    def test_audit_without_bills_stops(self):
+        repository = MagicMock()
+        repository.get_building.return_value = make_building()
+        repository.list_documents.return_value = []
+        pipeline = AuditPipeline(repository, MagicMock(), MagicMock(), MagicMock(), MagicMock())
+        with self.assertRaisesRegex(RuntimeError, "one utility bill"):
+            pipeline.run("audit-1")
+        repository.save_normalized_readings.assert_not_called()
+        self.assertEqual(repository.update_status.call_args.kwargs["status"], "failed")
 
 
 class SeparateBillTests(unittest.TestCase):
