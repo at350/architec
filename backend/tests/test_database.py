@@ -121,6 +121,26 @@ class SqliteDatabaseTest(DatabaseTestCase):
         self.assertEqual(self.run_in_threads([update]), [])
 
 
+class IndexTest(DatabaseTestCase):
+    def test_no_request_reads_the_rows_of_all_audits(self) -> None:
+        tables = [
+            row["name"]
+            for row in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+            if any(column["name"] == "audit_id" for column in self.conn.execute(f"PRAGMA table_info({row['name']})"))
+        ]
+        self.assertGreater(len(tables), 5)
+        queries = [f"SELECT * FROM {table} WHERE audit_id = 'a'" for table in tables]
+        queries += [
+            "SELECT COUNT(*) FROM visitor_event WHERE kind = 'k' AND visitor = 'v' AND created_at > '2026'",
+            "DELETE FROM visitor_event WHERE created_at <= '2026'",
+            "SELECT SUM(cost_usd) FROM api_usage WHERE created_at >= '2026'",
+        ]
+        for query in queries:
+            with self.subTest(query=query):
+                plan = self.conn.execute(f"EXPLAIN QUERY PLAN {query}").fetchone()["detail"]
+                self.assertTrue(plan.startswith("SEARCH"), plan)
+
+
 @unittest.skipUnless(TEST_DATABASE_URL, "TEST_DATABASE_URL is not set")
 class PostgresDatabaseTest(SqliteDatabaseTest):
     def setUp(self) -> None:

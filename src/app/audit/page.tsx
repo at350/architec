@@ -11,7 +11,6 @@ import { FileUpload } from "@/components/ui/FileUpload";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
 import { MapUnavailable } from "@/components/visualization/MapUnavailable";
 import { MAP_STYLE_LIGHT } from "@/lib/map-config";
-import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
@@ -54,25 +53,6 @@ type LocationSuggestion = {
   feature_type: string;
   center: [number, number];
 };
-
-const TECH_INSTITUTE_PROFILE_PRESET: Partial<BuildingInfo> = {
-  buildingType: "university",
-  squareFeet: 800000,
-  floors: 5,
-  operatingHours: 82,
-};
-
-function getLocationProfilePreset(feature: LocationSuggestion): Partial<BuildingInfo> {
-  const normalized = `${feature.name} ${feature.full_address}`.toLowerCase();
-  if (
-    normalized.includes("technological institute") ||
-    normalized.includes("2145 sheridan") ||
-    (normalized.includes("northwestern") && normalized.includes("evanston"))
-  ) {
-    return TECH_INSTITUTE_PROFILE_PRESET;
-  }
-  return {};
-}
 
 export default function AuditWizard() {
   const router = useRouter();
@@ -127,7 +107,6 @@ export default function AuditWizard() {
   };
 
   const selectLocation = (feature: LocationSuggestion) => {
-    const preset = getLocationProfilePreset(feature);
     skipNextAutocompleteRef.current = true;
     setAddressSearch(feature.full_address);
     setLocationSuggestions([]);
@@ -137,7 +116,6 @@ export default function AuditWizard() {
       address: feature.full_address,
       lng: feature.center[0],
       lat: feature.center[1],
-      ...preset,
     });
   };
 
