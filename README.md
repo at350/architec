@@ -81,7 +81,7 @@ To change the code, use the steps below. They show each change immediately.
 
 An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
 
-The backend deletes each audit and its bills 30 days after the start of the audit. It looks for old audits when it starts, and then each hour. `AUDITAI_KEEP_AUDITS_DAYS` changes the number of days, and `0` keeps all audits.
+The backend deletes each audit and its bills 30 days after the start of the audit. It looks for old audits when it starts, and then each hour. `ARCHITEC_KEEP_AUDITS_DAYS` changes the number of days, and `0` keeps all audits.
 
 To limit misuse, the backend records the IP address of a visitor who makes or starts an audit. It deletes addresses that are older than 24 hours when the next audit starts.
 

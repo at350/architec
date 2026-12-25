@@ -4,7 +4,7 @@ import logging
 from threading import Event, Thread
 from typing import Callable
 
-logger = logging.getLogger("auditai.cleanup")
+logger = logging.getLogger("architec.cleanup")
 
 CLEANUP_SECONDS = 3600.0
 
@@ -25,5 +25,5 @@ def start_cleanup(delete_old: Callable[[], int], seconds: float = CLEANUP_SECOND
             if stop.wait(seconds):
                 return
 
-    Thread(target=run, name="auditai-cleanup", daemon=True).start()
+    Thread(target=run, name="architec-cleanup", daemon=True).start()
     return stop

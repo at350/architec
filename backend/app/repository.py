@@ -30,7 +30,7 @@ from .schemas import (
 from .storage import DocumentStorageService
 
 
-logger = logging.getLogger("auditai.repository")
+logger = logging.getLogger("architec.repository")
 
 # Every table with an audit_id column. A test fails if a new one is not in this list.
 AUDIT_TABLES = (

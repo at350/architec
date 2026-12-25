@@ -32,7 +32,7 @@ from .usage import DailyLimitReached, VisitorUsage, normalize_visitor
 logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
-logger = logging.getLogger("auditai.api")
+logger = logging.getLogger("architec.api")
 
 
 @asynccontextmanager

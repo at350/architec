@@ -5,7 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event, Lock, Thread
 from typing import Callable
 
-logger = logging.getLogger("auditai.queue")
+logger = logging.getLogger("architec.queue")
 
 HEARTBEAT_SECONDS = 15.0
 
@@ -23,7 +23,7 @@ class AuditJobQueue:
         on_heartbeat: Callable[[list[str]], None] | None = None,
         heartbeat_seconds: float = HEARTBEAT_SECONDS,
     ) -> None:
-        self.executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="auditai")
+        self.executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="architec")
         self._futures: dict[str, Future] = {}
         self._lock = Lock()
         self._stop = Event()
