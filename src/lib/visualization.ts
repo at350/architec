@@ -41,7 +41,7 @@ export type SolarSourceBuilding = {
 };
 
 export type SolarVisualization = {
-  source: "google_solar" | "modeled_fallback";
+  source: "estimate";
   imageryDate: { year: number; month: number; day: number } | null;
   imageryProcessedDate: { year: number; month: number; day: number } | null;
   gridBounds: GeoBounds;
