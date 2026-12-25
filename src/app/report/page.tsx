@@ -21,6 +21,7 @@ import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
 import { formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import { rebateLink } from "@/lib/rebates";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
 const MODEL_YEARS = 10;
@@ -57,6 +58,7 @@ function ReportDocument({ isDemo }: { isDemo: boolean }) {
 
   const analysis = isDemo ? SAMPLE_AUDIT.analysis : audit.analysisResults;
   const address = (isDemo ? SAMPLE_AUDIT.building.address : audit.buildingInfo.address) || "This building";
+  const rebates = rebateLink(address);
   const markdown = (isDemo ? SAMPLE_AUDIT.report?.markdown : audit.reportMarkdown) ?? "";
   const anomalies = isDemo ? SAMPLE_AUDIT.anomalies : audit.anomalies;
   const warnings = isDemo ? SAMPLE_AUDIT.warnings : audit.auditWarnings;
@@ -107,11 +109,7 @@ function ReportDocument({ isDemo }: { isDemo: boolean }) {
               ))}
             </ol>
           </nav>
-          <AuditManagerWidget
-            reportMarkdown={markdown}
-            buildingAddress={address}
-            sessionKey={isDemo ? "demo" : (audit.auditId ?? "no-audit-id")}
-          />
+          <AuditManagerWidget reportMarkdown={markdown} buildingAddress={address} />
         </aside>
 
         <div className="panel min-w-0 space-y-14 p-5 sm:p-10 print:space-y-10 print:p-0">
@@ -162,7 +160,7 @@ function ReportDocument({ isDemo }: { isDemo: boolean }) {
               Upgrades
             </h2>
             {upgrades.length > 0 ? (
-              <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-labelledby="upgrades-title">
+              <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Table of upgrades">
                 <table className="tabular w-full min-w-[44rem] text-left print:min-w-0 print:text-sm">
                   <thead>
                     <tr className="border-b border-ink align-bottom text-sm">
@@ -229,7 +227,19 @@ function ReportDocument({ isDemo }: { isDemo: boolean }) {
                   {formatPayback(fastest.simple_payback_years).toLowerCase()}).
                 </li>
               )}
-              <li>Ask your utility company about rebates before you sign a contract.</li>
+              <li>
+                Ask your utility company about rebates before you sign a contract.
+                {rebates && (
+                  <>
+                    {" "}
+                    Also examine the{" "}
+                    <a href={rebates.url} target="_blank" rel="noreferrer" className="text-link">
+                      list of rebates and incentives for {rebates.state}
+                    </a>{" "}
+                    in the DSIRE database.
+                  </>
+                )}
+              </li>
               <li>Have an engineer check the building before you spend a large amount. These numbers are estimates.</li>
             </ol>
           </section>

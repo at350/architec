@@ -3,7 +3,7 @@ from __future__ import annotations
 import calendar
 import json
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from math import cos, radians
 from threading import Lock
 from urllib import error, parse, request
@@ -11,6 +11,7 @@ from urllib import error, parse, request
 from ..analytics.climate import distance_km, nearest_climate_normals, nearest_climate_zone
 from ..analytics.degree_days import days_in_month
 from ..config import settings
+from ..expiring_cache import ExpiringCache
 from ..schemas import BuildingProfile, WeatherMonthFeature
 from .weather_fixtures import save_fixture, try_load_fixture_by_month
 
@@ -25,11 +26,17 @@ NOAA_MAX_ATTEMPTS = 3
 NOAA_MIN_INTERVAL_SECONDS = 0.25
 # With fewer measured days, the month average is not reliable.
 MIN_DAYS_PER_MONTH = 20
+# NOAA can still add data to a month for some weeks after its end.
+SETTLED_AFTER_DAYS = 45
+DAY_SECONDS = 24 * 60 * 60
 
 
 class WeatherService:
     def __init__(self, noaa_api_token: str = "") -> None:
         self.noaa_api_token = noaa_api_token
+        # The value None means that the station does not have sufficient data for the month.
+        self._station_months: ExpiringCache[WeatherMonthFeature | None] = ExpiringCache(5000, 30 * DAY_SECONDS)
+        self._station_lists: ExpiringCache[dict[str, object]] = ExpiringCache(200, DAY_SECONDS)
 
     def derive_climate_zone(self, building: BuildingProfile) -> str:
         return nearest_climate_zone(building.lat, building.lng)
@@ -69,7 +76,7 @@ class WeatherService:
             if not missing or failures >= NOAA_MAX_FAILED_REQUESTS:
                 break
             try:
-                features = self._fetch_monthly_features_from_noaa(station, missing)
+                features = self._get_station_months(station, missing)
             except RuntimeError:
                 failures += 1
                 continue
@@ -118,18 +125,20 @@ class WeatherService:
     def _find_candidate_stations(self, lat: float, lng: float, months: list[str]) -> list[dict[str, object]]:
         start_date, end_date = _month_bounds(months)
         extent = _bounding_box(lat, lng, NOAA_MAX_RADIUS_KM)
-        payload = self._request_noaa_json(
-            "/stations",
-            {
-                "datasetid": "GHCND",
-                "startdate": start_date.isoformat(),
-                "enddate": end_date.isoformat(),
-                "extent": ",".join(f"{value:.4f}" for value in extent),
-                "limit": 100,
-                "sortfield": "datacoverage",
-                "sortorder": "desc",
-            },
-        )
+        params: dict[str, object] = {
+            "datasetid": "GHCND",
+            "startdate": start_date.isoformat(),
+            "enddate": end_date.isoformat(),
+            "extent": ",".join(f"{value:.4f}" for value in extent),
+            "limit": 100,
+            "sortfield": "datacoverage",
+            "sortorder": "desc",
+        }
+        key = tuple(params.values())
+        payload = self._station_lists.get_many([key]).get(key)
+        if payload is None:
+            payload = self._request_noaa_json("/stations", params)
+            self._station_lists.set(key, payload)
 
         candidates = payload.get("results", [])
         if not isinstance(candidates, list):
@@ -158,6 +167,21 @@ class WeatherService:
             )
         )
         return [candidate for _distance, candidate in viable]
+
+    def _get_station_months(self, station: dict[str, object], months: list[str]) -> list[WeatherMonthFeature]:
+        """Ask NOAA only for the months that an earlier audit did not get from this station."""
+        station_id = str(station["id"])
+        cached = self._station_months.get_many([(station_id, month) for month in months])
+        by_month = {month: cached[(station_id, month)] for month in months if (station_id, month) in cached}
+        missing = [month for month in months if month not in by_month]
+        if missing:
+            fetched = {feature.month: feature for feature in self._fetch_monthly_features_from_noaa(station, missing)}
+            settled_before = date.today() - timedelta(days=SETTLED_AFTER_DAYS)
+            for month in missing:
+                by_month[month] = fetched.get(month)
+                if _month_bounds([month])[1] < settled_before:
+                    self._station_months.set((station_id, month), by_month[month])
+        return [feature for month in months if (feature := by_month[month]) is not None]
 
     def _fetch_monthly_features_from_noaa(
         self,

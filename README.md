@@ -6,12 +6,12 @@ The results are estimates. They help an owner to decide what to examine first. T
 
 ## What it does
 
-- **Reads the bills**: Gets the electricity, gas, peak demand and cost of each month from PDF files and photos, with Google Gemini.
+- **Reads the bills**: Gets the energy use, peak demand and cost of each month from PDF files and photos, with Google Gemini. It reads electricity, gas, fuel oil, propane and steam bills. Owners can also type and correct the numbers.
 - **Removes the effect of the weather**: Separates heating, cooling and constant use, with a regression model and local weather data from NOAA.
 - **Compares the building**: Uses data from the United States survey of commercial buildings (CBECS 2018).
 - **Finds unusual months**: Marks months that the weather does not explain.
 - **Recommends upgrades**: Gives the cost, the savings each year and the payback time of each upgrade.
-- **Shows the building in 3D**: Shows an estimate of the sun on the roof and of the heat loss. The solar estimate uses the floor area, the number of floors and the latitude, not images of the roof.
+- **Shows the building in 3D**: Shows an estimate of the sun on the roof and of the heat loss. The solar estimate uses the floor area, the number of floors, and solar data from PVWatts for the location. It does not use images of the roof.
 - **Answers questions**: An optional voice assistant from ElevenLabs talks about the report.
 
 ## How it is made
@@ -27,6 +27,18 @@ The results are estimates. They help an owner to decide what to examine first. T
 [CONTRIBUTING.md](CONTRIBUTING.md) shows where to find each part in the code, and how to make a change.
 
 ## Getting Started
+
+### With Docker
+
+This command starts the website, the backend and a Postgres database:
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:3000 in Chrome or Firefox. Safari can refuse the access cookie of an audit on this address, because it has no HTTPS. API keys are optional. If you have them, put them in a `.env` file, as shown below.
+
+To change the code, use the steps below. They show each change immediately.
 
 ### Prerequisites
 - Node.js 22 or later
@@ -69,10 +81,13 @@ The results are estimates. They help an owner to decide what to examine first. T
 
 An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
 
+The backend deletes each audit and its bills 30 days after the start of the audit. It looks for old audits when it starts, and then each hour. `AUDITAI_KEEP_AUDITS_DAYS` changes the number of days, and `0` keeps all audits.
+
 To limit misuse, the backend records the IP address of a visitor who makes or starts an audit. It deletes addresses that are older than 24 hours when the next audit starts.
 
 ### Public site
 
+- Set `SITE_URL` before the build. The preview images of shared links use it.
 - Set `DATABASE_URL` if the host deletes local files at each release.
 - Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. The daily limits for each visitor use this address.
 - Do not make the backend public. It trusts the visitor address that the website sends.
@@ -86,7 +101,11 @@ npm run lint
 npm test
 npm run build
 .venv/bin/pip install -r backend/requirements-dev.txt
+npm run backend:lint
 npm run backend:test
+# A full audit in a browser. It uses the last build, and no service on the internet.
+npx playwright install chromium
+npm run test:browser
 ```
 
 To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.
