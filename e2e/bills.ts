@@ -36,7 +36,7 @@ function billPdf(month: string, kwh: number, therms: number) {
     "Gas Usage (Therms)", String(therms), "Gas Total ($)", gas.toFixed(2),
     `Total Charges: $${(electric + gas).toFixed(2)}`,
   ];
-  const text = lines.map((line) => `(${line.replace(/[()]/g, "\\$&")}) Tj`).join("\n");
+  const text = lines.map((line) => `(${line.replace(/[\\()]/g, "\\$&")}) Tj`).join("\n");
   const stream = ascii85(deflateSync(Buffer.from(text, "latin1")));
   return Buffer.from(
     `%PDF-1.4\n1 0 obj\n<< /Filter [/ASCII85Decode /FlateDecode] >>\nstream\n${stream}endstream\nendobj\n%%EOF`,
