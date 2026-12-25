@@ -3,8 +3,33 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./test";
 
+/** Waits until nothing moves or fades. Text that fades in has a low contrast for a moment. */
+async function waitUntilSteady(page: Page) {
+  const look = () =>
+    page.evaluate(() =>
+      Array.from(document.body.querySelectorAll("*"), (element) => {
+        const { opacity, transform, color } = getComputedStyle(element);
+        return `${opacity} ${transform} ${color}`;
+      }).join("\n"),
+    );
+  let before = "";
+  let steadyChecks = 0;
+  await expect
+    .poll(
+      async () => {
+        const now = await look();
+        steadyChecks = now === before ? steadyChecks + 1 : 0;
+        before = now;
+        return steadyChecks;
+      },
+      { intervals: [200], timeout: 15_000, message: "the page continues to move" },
+    )
+    .toBeGreaterThanOrEqual(3);
+}
+
 /** Finds problems with labels, contrast and page structure. It cannot find all of them. */
 async function expectAccessible(page: Page) {
+  await waitUntilSteady(page);
   const { violations } = await new AxeBuilder({ page })
     .options({
       runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
@@ -23,7 +48,6 @@ async function expectAccessible(page: Page) {
 for (const path of ["/", "/results?demo=1", "/report?demo=1", "/results"]) {
   for (const width of [1280, 390]) {
     test(`${path} is accessible at ${width} pixels`, async ({ page }) => {
-      // Text that fades in has a low contrast for a moment.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
