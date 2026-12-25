@@ -1,10 +1,14 @@
 import "server-only";
 
+import { ExpiringCache } from "@/lib/expiring-cache";
 import type { GeoBounds, VisualizationEntrance } from "@/lib/visualization";
 
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 const QUERY_TIMEOUT_SECONDS = 8;
 const REQUEST_TIMEOUT_MS = 3500;
+
+// Doors do not move, and the public Overpass server asks apps to send few requests.
+const entranceCache = new ExpiringCache<VisualizationEntrance[]>(500, 24 * 60 * 60 * 1000);
 
 type OverpassNode = {
   type: "node";
@@ -62,6 +66,11 @@ export async function fetchVisualizationEntrances(
 out body;
 `.trim();
 
+  const cached = entranceCache.get(query);
+  if (cached) {
+    return cached;
+  }
+
   try {
     const response = await fetch(OVERPASS_URL, {
       method: "POST",
@@ -106,7 +115,9 @@ out body;
       });
     }
 
-    return entrances.slice(0, 12);
+    const result = entrances.slice(0, 12);
+    entranceCache.set(query, result);
+    return result;
   } catch {
     return [];
   }

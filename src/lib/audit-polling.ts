@@ -1,4 +1,5 @@
 import type { AuditStatus } from "./audit-api";
+import { VisitorError } from "./audit-request.ts";
 
 const POLL_INTERVAL_MS = 1500;
 // A large scanned set of bills can take many minutes.
@@ -37,12 +38,12 @@ export async function waitForAudit({
 
     onStatus?.(status);
     if (status.status === "failed") {
-      throw new Error(status.error || "Audit analysis failed");
+      throw new VisitorError(status.error || "The audit stopped before it was complete.");
     }
     if (status.status === "completed" || status.status === "needs_review") {
       return status;
     }
   }
 
-  throw new Error("The audit did not finish in 20 minutes. Please run it again.");
+  throw new VisitorError("The audit did not finish in 20 minutes. Please run it again.");
 }
