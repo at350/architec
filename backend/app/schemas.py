@@ -48,6 +48,7 @@ class CreateAuditResponse(BaseModel):
     status: AuditState
     stage: AuditStage
     created_at: datetime
+    access_token: str
 
 
 class UploadedDocument(BaseModel):
@@ -59,7 +60,6 @@ class UploadedDocument(BaseModel):
     storage_provider: str = "local"
     storage_bucket: str | None = None
     storage_object_path: str | None = None
-    storage_url: str | None = None
     upload_warnings: list[str] = Field(default_factory=list)
     created_at: datetime
 

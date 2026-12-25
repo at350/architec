@@ -29,6 +29,7 @@ def init_db(conn: sqlite3.Connection) -> None:
           warnings_json TEXT NOT NULL,
           error_text TEXT,
           metadata_json TEXT NOT NULL,
+          access_token_hash TEXT,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         );
@@ -104,4 +105,8 @@ def init_db(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    # Databases from earlier versions have no access tokens. Their audits stay closed.
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(audit_run)")}
+    if "access_token_hash" not in columns:
+        conn.execute("ALTER TABLE audit_run ADD COLUMN access_token_hash TEXT")
     conn.commit()

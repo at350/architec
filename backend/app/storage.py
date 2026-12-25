@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib import error, parse, request
+
+
+def _safe_filename(filename: str) -> str:
+    """Drop directories and unusual characters, so that an upload stays in its audit directory."""
+    name = re.split(r"[/\\]", filename)[-1]
+    return re.sub(r"[^A-Za-z0-9._-]", "_", name)[-100:] or "upload.bin"
 
 
 @dataclass(frozen=True)
@@ -11,7 +18,6 @@ class StoredUpload:
     storage_provider: str
     storage_bucket: str | None = None
     storage_object_path: str | None = None
-    storage_url: str | None = None
     warnings: list[str] = field(default_factory=list)
 
 
@@ -21,27 +27,32 @@ class DocumentStorageService:
         *,
         upload_dir: Path,
         supabase_url: str = "",
-        supabase_publishable_key: str = "",
         supabase_service_role_key: str = "",
         supabase_storage_bucket: str = "audit-documents",
     ) -> None:
         self.upload_dir = upload_dir
         self.upload_dir.mkdir(parents=True, exist_ok=True)
         self.supabase_url = supabase_url.rstrip("/")
-        self.supabase_publishable_key = supabase_publishable_key
         self.supabase_service_role_key = supabase_service_role_key
         self.supabase_storage_bucket = supabase_storage_bucket
 
     def store_bytes(self, *, audit_id: str, document_id: str, filename: str, mime_type: str, content: bytes) -> StoredUpload:
         destination_dir = self.upload_dir / audit_id
         destination_dir.mkdir(parents=True, exist_ok=True)
-        local_path = destination_dir / f"{document_id}-{filename}"
+        stored_name = f"{document_id}-{_safe_filename(filename)}"
+        local_path = destination_dir / stored_name
         local_path.write_bytes(content)
 
-        if not self.supabase_url or not self._auth_token:
+        if not self.supabase_url:
             return StoredUpload(local_path=local_path, storage_provider="local")
+        if not self.supabase_service_role_key:
+            return StoredUpload(
+                local_path=local_path,
+                storage_provider="local",
+                warnings=["Supabase upload skipped; SUPABASE_SERVICE_ROLE_KEY is not set. Local copy retained."],
+            )
 
-        object_path = f"{audit_id}/{document_id}-{filename}"
+        object_path = f"{audit_id}/{stored_name}"
         warnings: list[str] = []
         try:
             self._upload_to_supabase(object_path=object_path, mime_type=mime_type, content=content)
@@ -50,7 +61,6 @@ class DocumentStorageService:
                 storage_provider="supabase",
                 storage_bucket=self.supabase_storage_bucket,
                 storage_object_path=object_path,
-                storage_url=self._public_object_url(object_path),
             )
         except Exception as exc:
             warnings.append(f"Supabase upload failed; local copy retained. {exc}")
@@ -66,10 +76,9 @@ class DocumentStorageService:
         encoded_path = "/".join(parse.quote(part, safe="") for part in object_path.split("/"))
         upload_url = f"{self.supabase_url}/storage/v1/object/{self.supabase_storage_bucket}/{encoded_path}"
         headers = {
-            "apikey": self._auth_token,
-            "Authorization": f"Bearer {self._auth_token}",
+            "apikey": self.supabase_service_role_key,
+            "Authorization": f"Bearer {self.supabase_service_role_key}",
             "Content-Type": mime_type or "application/octet-stream",
-            "x-upsert": "true",
         }
         req = request.Request(upload_url, method="POST", data=content, headers=headers)
         try:
@@ -78,11 +87,3 @@ class DocumentStorageService:
                     raise RuntimeError(f"Unexpected Supabase Storage response: {response.status}")
         except error.HTTPError as exc:
             raise RuntimeError(exc.read().decode("utf-8")) from exc
-
-    def _public_object_url(self, object_path: str) -> str:
-        encoded_path = "/".join(parse.quote(part, safe="") for part in object_path.split("/"))
-        return f"{self.supabase_url}/storage/v1/object/public/{self.supabase_storage_bucket}/{encoded_path}"
-
-    @property
-    def _auth_token(self) -> str:
-        return self.supabase_service_role_key or self.supabase_publishable_key
