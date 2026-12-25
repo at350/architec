@@ -165,12 +165,16 @@ class PeerClusterService:
             payload = json.loads(data_path.read_text())
             self.clusters = payload["clusters"]
 
-    def assign(self, building: BuildingProfile, site_eui: float, climate_zone: str) -> PeerClusterAssignment:
+    def assign(
+        self, building: BuildingProfile, site_eui: float, climate_zone: str, source_eui: float | None = None
+    ) -> PeerClusterAssignment:
         if self.mode == "cbecs_public_use":
-            return self._assign_cbecs(building, site_eui, climate_zone)
+            return self._assign_cbecs(building, site_eui, climate_zone, source_eui)
         return self._assign_legacy(building, site_eui, climate_zone)
 
-    def _assign_cbecs(self, building: BuildingProfile, site_eui: float, climate_zone: str) -> PeerClusterAssignment:
+    def _assign_cbecs(
+        self, building: BuildingProfile, site_eui: float, climate_zone: str, source_eui: float | None
+    ) -> PeerClusterAssignment:
         candidate_codes = _infer_pba_codes(building)
         candidate_labels = [
             label
@@ -240,7 +244,18 @@ class PeerClusterService:
             median_eui=round(median_eui, 1),
             top_quartile_eui=round(top_quartile_eui, 1),
             source="cbecs_2018_public_use",
+            **self._compare_source_energy(positive, effective_weights, source_eui),
         )
+
+    def _compare_source_energy(self, peers: np.ndarray, weights: np.ndarray, source_eui: float | None) -> dict[str, float]:
+        if source_eui is None:
+            return {}
+        values = self.rows.loc[peers, "source_eui"].to_numpy(dtype=float)
+        return {
+            "source_eui": round(source_eui, 1),
+            "source_median_eui": round(_weighted_quantile(values, weights, 0.50), 1),
+            "source_percentile": round(_weighted_percentile_rank(values, weights, source_eui), 1),
+        }
 
     def _assign_legacy(self, building: BuildingProfile, site_eui: float, climate_zone: str) -> PeerClusterAssignment:
         feature_vector = np.array(

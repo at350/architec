@@ -615,7 +615,7 @@ export default function AuditWizard() {
           {activeStep === 3 && (
             <div className="mt-4">
               <p className="mb-8 max-w-xl text-lg text-body">
-                Add electricity and gas bills. Twelve months give the best result, but you can start with fewer.
+                Add the bills for electricity, gas, fuel oil, propane and steam. Twelve months give the best result, but you can start with fewer.
               </p>
               <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
               <p className="mt-7 max-w-xl text-body">
