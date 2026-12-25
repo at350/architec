@@ -6,10 +6,12 @@ import re
 from datetime import date
 from typing import Any
 
+from ..analytics.fuels import THERMS_PER_UNIT
 from ..schemas import OCRReading
 
 MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 DEFAULT_CONFIDENCE = 0.75
+OTHER_FUEL_KEYS = {"fuel_oil": "fuel_oil_gallons", "propane": "propane_gallons", "steam": "steam_thousand_pounds"}
 
 
 def parse_ai_readings(answer: Any, document_id: str) -> tuple[list[OCRReading], list[str], float]:
@@ -37,13 +39,19 @@ def _parse_reading(item: Any, document_id: str, document_confidence: float) -> O
     month = parse_month(item.get("month"))
     kwh = parse_amount(item.get("kwh"))
     therms = parse_amount(item.get("therms"))
-    if month is None or (kwh is None and therms is None):
+    other_fuels = {
+        fuel: round(amount * THERMS_PER_UNIT[fuel], 2)
+        for fuel, key in OTHER_FUEL_KEYS.items()
+        if (amount := parse_amount(item.get(key))) is not None and amount > 0
+    }
+    if month is None or (kwh is None and therms is None and not other_fuels):
         return None
     pages = item.get("source_pages")
     return OCRReading(
         month=month,
         kwh=kwh or 0,
-        therms=therms or 0,
+        therms=max(therms or 0, 0) + sum(other_fuels.values()) if other_fuels else therms or 0,
+        other_fuels=other_fuels,
         peak_kw=parse_amount(item.get("peak_kw")),
         cost=parse_amount(item.get("cost")) or 0,
         electric_cost=parse_amount(item.get("electric_cost")),

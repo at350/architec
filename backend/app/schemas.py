@@ -83,6 +83,8 @@ class OCRReading(BaseModel):
     cost: float = 0
     electric_cost: float | None = None
     gas_cost: float | None = None
+    # Therms of "fuel_oil", "propane" and "steam". They are also part of `therms`, and their cost is part of `gas_cost`.
+    other_fuels: dict[str, float] = Field(default_factory=dict)
     confidence: float = Field(default=0.5, ge=0, le=1)
     source_document_id: str
     source_pages: list[int] = Field(default_factory=list)
@@ -106,6 +108,8 @@ class NormalizedUtilityReading(BaseModel):
     cost: float = 0
     electric_cost: float | None = None
     gas_cost: float | None = None
+    # Therms of "fuel_oil", "propane" and "steam". They are also part of `therms`, and their cost is part of `gas_cost`.
+    other_fuels: dict[str, float] = Field(default_factory=dict)
     confidence: float = Field(default=0.5, ge=0, le=1)
     warnings: list[str] = Field(default_factory=list)
     source_document_ids: list[str] = Field(default_factory=list)
@@ -201,6 +205,8 @@ class AnalysisResults(BaseModel):
     prism: PrismFit
     # Price of electricity divided by the price of gas, for the same energy.
     electricGasPriceRatio: float = 4.0
+    # Part of each fuel in totalGas, if there are fuels other than gas.
+    fuelMix: dict[str, float] | None = None
 
 
 class DiagnosticHypothesis(BaseModel):

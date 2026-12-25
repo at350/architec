@@ -11,14 +11,18 @@ export function formatMoney(value: number) {
 }
 
 /** One sentence, or null for audits from before the emissions calculation. */
-export function formatEmissions(electricityTons: number | null | undefined, gasTons: number | null | undefined) {
+export function formatEmissions(
+  electricityTons: number | null | undefined,
+  gasTons: number | null | undefined,
+  fuelName = "gas",
+) {
   const total = (electricityTons ?? 0) + (gasTons ?? 0);
   if (electricityTons == null || gasTons == null || total <= 0) {
     return null;
   }
   const amount = total < 10 ? total.toFixed(1) : Math.round(total).toLocaleString("en-US");
   const electricShare = Math.round((electricityTons / total) * 100);
-  return `The energy use causes about ${amount} metric tons of CO₂ each year: ${electricShare}% from electricity and ${100 - electricShare}% from gas.`;
+  return `The energy use causes about ${amount} metric tons of CO₂ each year: ${electricShare}% from electricity and ${100 - electricShare}% from ${fuelName}.`;
 }
 
 /** How well the weather explains the bills. Months in `unusual` are not part of the weather model. */
