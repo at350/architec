@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Iterable
 
 import numpy as np
+from scipy.optimize import nnls
 
 from ..schemas import NormalizedUtilityReading, PrismFit, WeatherMonthFeature
 from .degree_days import rebase_degree_days
@@ -71,7 +72,9 @@ def fit_prism_series(
         w = np.sqrt(np.asarray(weights, dtype=float))[:, np.newaxis]
         weighted_x = x * w
         weighted_y = y * w[:, 0]
-        coeffs, *_ = np.linalg.lstsq(weighted_x, weighted_y, rcond=None)
+        # Weather cannot decrease energy use, so all coefficients must be zero or more. To set a negative
+        # result to zero after a free fit would make the other two coefficients wrong.
+        coeffs, _residual = nnls(weighted_x, weighted_y)
         fitted = x @ coeffs
         residual = np.sum((y - fitted) ** 2)
         total = np.sum((y - np.mean(y)) ** 2)

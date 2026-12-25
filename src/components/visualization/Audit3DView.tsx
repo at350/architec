@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Building2, LoaderCircle, SunMedium, Thermometer, Waves } from "lucide-react";
 
@@ -31,13 +30,6 @@ type HoverCard = {
   detail: string;
 };
 
-function formatDate(date: VisualizationSceneResponse["solar"]["imageryDate"]) {
-  if (!date) {
-    return "Modeled fallback";
-  }
-  return `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
-}
-
 function scenarioDisplayLabel(scenario: VisualizationScenario) {
   return SCENARIOS.find((item) => item.id === scenario)?.label ?? "Current";
 }
@@ -52,7 +44,6 @@ const DEFAULT_ROOF_CALIBRATION = {
 };
 
 export default function Audit3DView() {
-  const router = useRouter();
   const { analysisResults, auditId, buildingInfo } = useAudit();
   const [data, setData] = useState<VisualizationSceneResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -62,12 +53,6 @@ export default function Audit3DView() {
   const overlay = "solar" as VisualizationOverlayMode;
   const month = 0;
   const particlesEnabled = true;
-
-  useEffect(() => {
-    if (!analysisResults || !auditId) {
-      router.push("/audit");
-    }
-  }, [analysisResults, auditId, router]);
 
   useEffect(() => {
     if (!auditId) {
@@ -154,7 +139,7 @@ export default function Audit3DView() {
 
           <div className="flex flex-wrap gap-3 lg:max-w-[28rem] lg:justify-end">
             <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-amber-dim)] px-3 py-2 font-mono text-[0.64rem] uppercase tracking-[0.14em] text-[var(--accent-amber)]">
-              <SunMedium className="h-3.5 w-3.5" /> Google Solar imagery {formatDate(data?.solar.imageryDate ?? null)}
+              <SunMedium className="h-3.5 w-3.5" /> Solar estimate
             </span>
             <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-blue-dim)] px-3 py-2 font-mono text-[0.64rem] uppercase tracking-[0.14em] text-mid-navy">
               <Thermometer className="h-3.5 w-3.5" /> Model-driven thermal flow
@@ -171,7 +156,7 @@ export default function Audit3DView() {
           />
           <MetricCard label="Peak envelope flux" value={`${thermalPeak.toFixed(1)} W/m²`} detail="Modeled heat-loss intensity" />
           <MetricCard
-            label="Solar opportunity"
+            label="Solar estimate"
             value={`$${Math.round(roofSummary?.estimatedAnnualSavingsUsd ?? 0).toLocaleString()}/yr`}
             detail={`${roofSummary?.maxArrayPanelsCount ?? 0} roof panels`}
           />
@@ -229,7 +214,7 @@ export default function Audit3DView() {
                 <StatCard label="Annual Savings" value={`$${(roofSummary?.estimatedAnnualSavingsUsd ?? 0).toLocaleString()}`} />
               </div>
               <p className="mt-4 text-xs leading-relaxed text-[var(--text-muted)]">
-                Source: {data?.solar.source === "google_solar" ? "Google Solar roof flux rasters" : "Modeled fallback roof suitability"}.
+                Estimate from the floor area, the number of floors and the latitude. It does not include the roof shape or shade. The roof colors are an example, not a measurement.
               </p>
             </GlassCard>
 
@@ -261,7 +246,7 @@ export default function Audit3DView() {
                 </div>
               ) : (
                 <p className="text-sm leading-7 text-[var(--text-secondary)]">
-                  Hover the roof or facade surfaces to inspect Google Solar roof tiles or modeled heat-loss patches.
+                  Hover the roof or facade surfaces to inspect estimated roof solar values or modeled heat-loss patches.
                 </p>
               )}
             </GlassCard>
@@ -272,7 +257,7 @@ export default function Audit3DView() {
                 <h2 className="font-heading text-lg font-bold tracking-[-0.03em] text-navy">Why This Matters</h2>
               </div>
               <p className="text-sm leading-7 text-[var(--text-secondary)]">
-                The 3D view turns abstract audit signals into a decision surface: roof production potential from Google Solar data, facade loss patterns from the modeled envelope, and motion that makes retrofit impact legible for clients.
+                The 3D view turns abstract audit signals into a decision surface: roof production potential from a solar estimate, facade loss patterns from the modeled envelope, and motion that makes retrofit impact legible for clients.
               </p>
             </GlassCard>
           </div>
