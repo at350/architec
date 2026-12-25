@@ -161,9 +161,8 @@ export default function Audit3DView() {
                   <Row label="Roof area" value={`${Math.round(roofSummary?.areaMeters2 ?? 0).toLocaleString("en-US")} m²`} />
                 </dl>
                 <p className="mt-4 text-sm text-body">
-                  {data.solar.source === "google_solar"
-                    ? "From Google Solar measurements of this roof."
-                    : "An estimate. Google Solar has no measurements for this roof."}
+                  An estimate from the floor area, the number of floors and the latitude. It does not include the roof shape or
+                  shade. The roof colors are an example, not a measurement.
                 </p>
               </section>
 
