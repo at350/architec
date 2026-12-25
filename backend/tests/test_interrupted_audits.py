@@ -63,7 +63,7 @@ class InterruptedAuditTest(test_database.DatabaseTestCase):
         self.addCleanup(queue.close)
         self.addCleanup(finish.set)
         queue.enqueue("a", finish.wait)
-        with self.assertLogs("auditai.queue", "ERROR"):
+        with self.assertLogs("architec.queue", "ERROR"):
             self.assertTrue(second.wait(5))
 
 
