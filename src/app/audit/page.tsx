@@ -240,6 +240,11 @@ export default function AuditWizard() {
       return;
     }
 
+    if (files.length === 0) {
+      setAnalysisError("Upload a minimum of one utility bill before running the audit.");
+      return;
+    }
+
     setIsSubmitting(true);
     setAnalysisStage(0);
     setAnalysisError("");
@@ -258,18 +263,16 @@ export default function AuditWizard() {
       const auditId = createData.audit_id as string;
       setAuditId(auditId);
 
-      if (files.length > 0) {
-        const uploadFormData = new FormData();
-        files.forEach((file) => uploadFormData.append("files", file));
-        setAnalysisStage(1);
-        const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
-          method: "POST",
-          body: uploadFormData,
-        });
-        const uploadData = await uploadResponse.json();
-        if (!uploadResponse.ok) {
-          throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
-        }
+      const uploadFormData = new FormData();
+      files.forEach((file) => uploadFormData.append("files", file));
+      setAnalysisStage(1);
+      const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
+        method: "POST",
+        body: uploadFormData,
+      });
+      const uploadData = await uploadResponse.json();
+      if (!uploadResponse.ok) {
+        throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
       }
 
       const runResponse = await fetch(`/api/audits/${auditId}/run`, { method: "POST" });
