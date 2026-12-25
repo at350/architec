@@ -29,7 +29,7 @@ def ocr_readings() -> list[OCRReading]:
     ]
 
 
-def run_audit(readings: list[OCRReading], building=None):
+def run_audit(readings: list[OCRReading], building=None, weather_features=None):
     """Run the full pipeline without network, database or AI. Return the mock repository."""
     repository = MagicMock()
     repository.get_building.return_value = building or make_building()
@@ -41,7 +41,7 @@ def run_audit(readings: list[OCRReading], building=None):
         repository, ocr, weather, ReasoningService("", ""),
         PeerClusterService(DATA_DIR / "cbecs_2018_public_use_peers.csv"),
     )
-    with patch.object(weather, "build_monthly_features", return_value=make_weather()):
+    with patch.object(weather, "build_monthly_features", return_value=weather_features or make_weather()):
         pipeline.run("audit-1")
     return repository
 

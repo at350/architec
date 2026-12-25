@@ -80,6 +80,11 @@ class AuditPipeline:
                 building, billed_months + missing_calendar_months(billed_months)
             )
             self.repository.save_weather(audit_id, weather)
+            if any(feature.source != "noaa" for feature in weather):
+                warnings.append(
+                    "Weather records were not available for all months. The audit uses 30-year average weather "
+                    "for those months, so the heating and cooling results are less accurate."
+                )
 
             self.repository.update_status(audit_id, status="running", stage="analytics", progress=60, warnings=warnings)
             anomalies = detect_anomalies(normalized, weather)
