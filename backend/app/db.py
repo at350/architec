@@ -254,6 +254,18 @@ def init_db(conn: Database) -> None:
           payload_json TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
+
+        -- Without these, each request reads the rows of all audits.
+        CREATE INDEX IF NOT EXISTS uploaded_document_audit ON uploaded_document (audit_id);
+        CREATE INDEX IF NOT EXISTS utility_reading_raw_audit ON utility_reading_raw (audit_id);
+        CREATE INDEX IF NOT EXISTS utility_reading_normalized_audit ON utility_reading_normalized (audit_id);
+        CREATE INDEX IF NOT EXISTS weather_monthly_features_audit ON weather_monthly_features (audit_id);
+        CREATE INDEX IF NOT EXISTS diagnostic_hypothesis_audit ON diagnostic_hypothesis (audit_id);
+        CREATE INDEX IF NOT EXISTS ecm_recommendation_audit ON ecm_recommendation (audit_id);
+        CREATE INDEX IF NOT EXISTS financial_projection_audit ON financial_projection (audit_id);
+        CREATE INDEX IF NOT EXISTS visitor_event_visitor ON visitor_event (visitor, kind, created_at);
+        CREATE INDEX IF NOT EXISTS visitor_event_time ON visitor_event (created_at);
+        CREATE INDEX IF NOT EXISTS api_usage_time ON api_usage (created_at);
         """
     )
     if isinstance(conn, PostgresDatabase):

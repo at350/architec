@@ -25,7 +25,7 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
 ### Visualization & Spatial Data
 - **MapLibre GL & Three.js**: Deliver the 3D building shell and spatial rendering. The map data comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key.
-- **Solar estimate**: A simple calculation from the floor area, the number of floors and the latitude. It does not use roof images.
+- **Solar estimate**: A simple calculation from the floor area, the number of floors and the location, with solar data from PVWatts. It does not use roof images.
 
 ### Infrastructure
 - **Next.js 16 (Turbopack)**: Modern, high-velocity frontend framework.
@@ -33,6 +33,18 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 - **DigitalOcean App Platform**: Reliable, fast deployment pipeline for both frontend and backend services.
 
 ## Getting Started
+
+### With Docker
+
+This command starts the website, the backend and a Postgres database:
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:3000 in Chrome or Firefox. Safari can refuse the access cookie of an audit on this address, because it has no HTTPS. API keys are optional. If you have them, put them in a `.env` file, as shown below.
+
+To change the code, use the steps below. They show each change immediately.
 
 ### Prerequisites
 - Node.js (Latest LTS)
@@ -75,10 +87,13 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
 An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
 
+The backend deletes each audit and its bills 30 days after the start of the audit. It looks for old audits when it starts, and then each hour. `AUDITAI_KEEP_AUDITS_DAYS` changes the number of days, and `0` keeps all audits.
+
 To limit misuse, the backend records the IP address of a visitor who makes or starts an audit. It deletes addresses that are older than 24 hours when the next audit starts.
 
 ### Public site
 
+- Set `SITE_URL` before the build. The preview images of shared links use it.
 - Set `DATABASE_URL` if the host deletes local files at each release.
 - Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. The daily limits for each visitor use this address.
 - Do not make the backend public. It trusts the visitor address that the website sends.
@@ -95,7 +110,11 @@ npm run lint
 npm test
 npm run build
 .venv/bin/pip install -r backend/requirements-dev.txt
+npm run backend:lint
 npm run backend:test
+# A full audit in a browser. It uses the last build, and no service on the internet.
+npx playwright install chromium
+npm run test:browser
 ```
 
 To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.

@@ -9,6 +9,8 @@ type Props = {
   months: MonthlyBreakdown[];
   /** The energy that the building uses each month in any weather, in kBtu. */
   baseload: number;
+  /** "Fuels" for a building that uses fuel oil, propane or steam. */
+  fuelName?: string;
 };
 
 const toMillion = (kbtu: number) => (kbtu / 1_000_000).toFixed(1);
@@ -26,7 +28,7 @@ function axisLabel(kbtu: number) {
   return String(kbtu);
 }
 
-export function MonthlyEnergyChart({ months, baseload }: Props) {
+export function MonthlyEnergyChart({ months, baseload, fuelName = "Gas" }: Props) {
   const [active, setActive] = useState<number | null>(null);
   const top = axisTop(Math.max(...months.map((month) => month.totalKbtu), 0));
   const hasFlag = months.some((month) => month.isAnomaly);
@@ -128,7 +130,7 @@ export function MonthlyEnergyChart({ months, baseload }: Props) {
               <tr>
                 <th className="py-2 font-medium">Month</th>
                 <th className="py-2 text-right font-medium">Electricity (kBtu)</th>
-                <th className="py-2 text-right font-medium">Gas (kBtu)</th>
+                <th className="py-2 text-right font-medium">{fuelName} (kBtu)</th>
                 <th className="py-2 text-right font-medium">Cost</th>
               </tr>
             </thead>

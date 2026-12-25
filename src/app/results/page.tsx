@@ -6,10 +6,13 @@ import { Suspense } from "react";
 
 import { MonthlyEnergyChart } from "@/components/charts/MonthlyEnergyChart";
 import { PeerComparison } from "@/components/charts/PeerComparison";
+import { DeleteAudit } from "@/components/ui/DeleteAudit";
 import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
-import { formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import type { MonthlyBreakdown } from "@/lib/analysis";
+import { describeSourceEnergy, describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import { monthlyCsv } from "@/lib/monthly-csv";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
 export default function ResultsPage() {
@@ -57,6 +60,13 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
       ? ["The energy use for each square foot is not usual. Check the floor area and the bills.", ...warnings]
       : warnings;
   const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
+  const emissions = formatEmissions(
+    analysis.electricityEmissionsTons,
+    analysis.gasEmissionsTons,
+    analysis.fuelMix ? "fuels" : "gas",
+  );
+  const fuelName = analysis.fuelMix ? "Fuels" : "Gas";
+  const sourceEnergy = describeSourceEnergy(peer?.source_eui, peer?.source_median_eui);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
 
   return (
@@ -85,6 +95,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
         />
         <Stat label="Efficiency rank, where 100th is best" value={formatOrdinal(percentile)} detail="percentile" />
       </dl>
+      {emissions && <p className="mt-8 text-body">{emissions}</p>}
 
       {notes.length > 0 && (
         <section className="mt-10 rounded-lg bg-heat-soft p-5 sm:p-6" aria-labelledby="warnings">
@@ -105,11 +116,27 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
             Energy use by month
           </h2>
           <p className="mb-5 mt-1 text-body">
-            {flaggedMonths.length > 0
-              ? `Look at ${flaggedMonths.map((month) => formatMonth(month.month, true)).join(", ")}. The weather does not explain the energy use.`
-              : "The weather explains the energy use in each month."}
+            {describeWeatherFit(analysis.prism?.cv_rmse, flaggedMonths.map((month) => month.month))}
           </p>
-          <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
+          <MonthlyEnergyChart
+            months={analysis.monthlyBreakdown}
+            baseload={analysis.estimatedBaseload}
+            fuelName={fuelName}
+          />
+          <div className="mt-5 flex flex-wrap gap-x-8">
+            {!isDemo && (
+              <Link href="/results/numbers" className="text-link py-2">
+                Correct the numbers from your bills
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => downloadCsv(analysis.monthlyBreakdown, fuelName)}
+              className="text-link py-2"
+            >
+              Download the monthly numbers (CSV)
+            </button>
+          </div>
         </section>
 
         <section className="panel p-5 sm:p-7" aria-labelledby="peers">
@@ -122,6 +149,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
                 {peer.archetype_label}. Climate zone {peer.climate_zone}.
               </p>
               <PeerComparison siteEUI={analysis.siteEUI} median={peer.median_eui} topQuartile={peer.top_quartile_eui} />
+              {sourceEnergy && <p className="mt-4 text-body">{sourceEnergy}</p>}
             </>
           ) : (
             <p className="mt-1 text-body">There is no comparison data for this building.</p>
@@ -179,7 +207,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
                 <p className="mt-2 text-sm text-muted">
                   Confidence {finding.confidence} of 5
                   {finding.evidence_months.length > 0 &&
-                    `. Seen in ${finding.evidence_months.map((month) => formatMonth(month, true)).join(" and ")}`}
+                    `. Seen in ${[...new Set(finding.evidence_months)].map((month) => formatMonth(month, true)).join(" and ")}`}
                 </p>
               </li>
             ))}
@@ -188,8 +216,25 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
           <p className="mt-4 text-body">The audit found no clear cause.</p>
         )}
       </section>
+
+      <p className="mt-16">
+        <Link href="/method" className="text-link">
+          How the audit calculates these numbers
+        </Link>
+      </p>
+
+      {!isDemo && audit.auditId && <DeleteAudit auditId={audit.auditId} />}
     </main>
   );
+}
+
+function downloadCsv(months: MonthlyBreakdown[], fuelName: string) {
+  const url = URL.createObjectURL(new Blob([monthlyCsv(months, fuelName)], { type: "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "architec-monthly-energy.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function headline(siteEUI: number, median: number | undefined) {
