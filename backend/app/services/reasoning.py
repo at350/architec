@@ -7,6 +7,13 @@ from urllib import error, request
 
 from ..analytics.financials import build_financial_projection
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
+from ..analytics.upgrade_costs import (
+    COST_SOURCES,
+    demand_control_cost,
+    lighting_cost,
+    plug_control_cost,
+    tuning_cost,
+)
 from ..config import settings
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
@@ -45,7 +52,6 @@ class RecommendationModelInputs:
     load_factor_gap: float
     summer_spikiness: float
     lighting_factor: float
-    implementation_scale: float
     annual_peak_kw: float
     anomaly_factor: float
     heating_share: float
@@ -681,7 +687,7 @@ def _demand_management_candidate(building: BuildingProfile, analysis: AnalysisRe
         savings_usd,
         max(75000.0, inputs.annual_savings_opportunity * 0.22),
     )
-    cost_range = _format_kw_cost_range(inputs.annual_peak_kw, 15, 55, min_low=15000, min_high=55000)
+    cost_range = demand_control_cost(inputs.annual_peak_kw * peak_reduction_pct)
     score = _clamp(0.55 * inputs.load_factor_gap + 0.20 * inputs.summer_spikiness + 0.15 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="demand_management",
@@ -715,14 +721,7 @@ def _retro_commissioning_candidate(building: BuildingProfile, analysis: Analysis
         savings_usd,
         max(120000.0, inputs.annual_savings_opportunity * 0.32),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.07,
-        high_rate=0.22,
-        scale=inputs.implementation_scale,
-        min_low=40000,
-        min_high=140000,
-    )
+    cost_range = tuning_cost("retro_commissioning", building.squareFeet)
     score = _clamp(0.35 * inputs.peer_gap_factor + 0.20 * inputs.anomaly_factor + 0.15 * inputs.vintage_factor + 0.15 * inputs.baseload_share + 0.15 * inputs.hours_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="retro_commissioning",
@@ -755,14 +754,7 @@ def _ventilation_scheduling_candidate(building: BuildingProfile, analysis: Analy
         savings_usd,
         max(90000.0, inputs.annual_savings_opportunity * 0.24),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.05,
-        high_rate=0.14,
-        scale=inputs.implementation_scale,
-        min_low=30000,
-        min_high=95000,
-    )
+    cost_range = tuning_cost("ventilation_scheduling", building.squareFeet)
     score = _clamp(0.30 * inputs.baseload_share + 0.25 * inputs.occupancy_factor + 0.20 * inputs.hours_factor + 0.15 * inputs.peer_gap_factor + 0.10 * inputs.institutional_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="ventilation_scheduling",
@@ -795,14 +787,7 @@ def _heating_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
         savings_usd,
         max(120000.0, inputs.annual_savings_opportunity * 0.28),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.08,
-        high_rate=0.24,
-        scale=inputs.implementation_scale * (1.0 + 0.10 * inputs.vintage_factor),
-        min_low=60000,
-        min_high=180000,
-    )
+    cost_range = tuning_cost("heating_plant_optimization", building.squareFeet)
     score = _clamp(0.45 * inputs.heating_share + 0.20 * inputs.vintage_factor + 0.15 * inputs.renovation_factor + 0.20 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="heating_plant_optimization",
@@ -835,14 +820,7 @@ def _steam_distribution_candidate(building: BuildingProfile, analysis: AnalysisR
         savings_usd,
         max(80000.0, inputs.annual_savings_opportunity * 0.18),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.04,
-        high_rate=0.14,
-        scale=inputs.implementation_scale,
-        min_low=40000,
-        min_high=160000,
-    )
+    cost_range = tuning_cost("steam_distribution", building.squareFeet)
     score = _clamp(0.30 * inputs.heating_share + 0.25 * inputs.vintage_factor + 0.25 * inputs.institutional_factor + 0.20 * (inputs.annual_gas_cost / max(inputs.annual_electric_cost + inputs.annual_gas_cost, 1)), 0.0, 1.0)
     return CandidateMeasure(
         key="steam_distribution",
@@ -874,14 +852,7 @@ def _cooling_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
         savings_usd,
         max(80000.0, inputs.annual_savings_opportunity * 0.20),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.05,
-        high_rate=0.16,
-        scale=inputs.implementation_scale,
-        min_low=40000,
-        min_high=120000,
-    )
+    cost_range = tuning_cost("cooling_plant_optimization", building.squareFeet)
     score = _clamp(0.45 * inputs.cooling_share + 0.25 * inputs.summer_spikiness + 0.15 * inputs.load_factor_gap + 0.15 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="cooling_plant_optimization",
@@ -913,14 +884,7 @@ def _lighting_candidate(building: BuildingProfile, analysis: AnalysisResults, in
         savings_usd,
         max(100000.0, inputs.annual_savings_opportunity * 0.26),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.06,
-        high_rate=0.24,
-        scale=inputs.implementation_scale * (0.8 + 0.4 * inputs.lighting_factor),
-        min_low=60000,
-        min_high=180000,
-    )
+    cost_range = lighting_cost(building.lightingType, building.squareFeet)
     score = _clamp(0.50 * inputs.lighting_factor + 0.30 * inputs.baseload_share + 0.20 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="lighting_controls",
@@ -952,14 +916,7 @@ def _plug_process_candidate(building: BuildingProfile, analysis: AnalysisResults
         savings_usd,
         max(100000.0, inputs.annual_savings_opportunity * 0.22),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.04,
-        high_rate=0.12,
-        scale=inputs.implementation_scale,
-        min_low=35000,
-        min_high=110000,
-    )
+    cost_range = plug_control_cost(building.squareFeet)
     score = _clamp(0.40 * inputs.baseload_share + 0.25 * inputs.institutional_factor + 0.20 * inputs.peer_gap_factor + 0.15 * inputs.occupancy_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="plug_process_management",
@@ -1026,6 +983,9 @@ def _deterministic_markdown(
         )
     lines.extend(
         [
+            "",
+            "## Cost Sources",
+            f"- {COST_SOURCES}",
             "",
             "## Next Steps",
             "- Validate any flagged anomaly months against operating changes or special events.",
@@ -1119,7 +1079,6 @@ def _build_recommendation_inputs(
     load_factor_gap = _clamp((0.65 - (analysis.loadFactor if analysis.loadFactor is not None else 0.65)) / 0.25, 0.0, 1.0)
     summer_spikiness = _clamp((_summer_electric_ratio(analysis) - 1.15) / 1.5, 0.0, 1.0)
     lighting_factor = {"led": 0.15, "mixed": 0.55, "fluorescent": 0.95}.get(building.lightingType, 0.45)
-    implementation_scale = _clamp(0.85 + (building.squareFeet / 500000) + (building.floors * 0.025), 0.85, 2.0)
     annual_peak_kw = analysis.totalElectricity / max(8760 * max(analysis.loadFactor or 0.6, 0.1), 1)
     anomaly_factor = _clamp(sum(1 for signal in anomalies if signal.flagged) / 4, 0.0, 1.0)
     institutional_factor = 1.0 if "institutional" in peer.cluster_label.lower() or "university" in peer.archetype_label.lower() else 0.0
@@ -1138,7 +1097,6 @@ def _build_recommendation_inputs(
         load_factor_gap=load_factor_gap,
         summer_spikiness=summer_spikiness,
         lighting_factor=lighting_factor,
-        implementation_scale=implementation_scale,
         annual_peak_kw=annual_peak_kw,
         anomaly_factor=anomaly_factor,
         heating_share=analysis.heatingPercent / 100,
@@ -1146,34 +1104,6 @@ def _build_recommendation_inputs(
         baseload_share=analysis.baseloadPercent / 100,
         institutional_factor=institutional_factor,
     )
-
-
-def _format_cost_range(
-    square_feet: int,
-    *,
-    low_rate: float,
-    high_rate: float,
-    scale: float,
-    min_low: float,
-    min_high: float,
-) -> str:
-    low = max(min_low, square_feet * low_rate * scale)
-    high = max(min_high, square_feet * high_rate * scale)
-    low_rounded = _round_currency(low)
-    high_rounded = max(low_rounded + 5000, _round_currency(high))
-    return f"${low_rounded:,.0f}-${high_rounded:,.0f}"
-
-
-def _format_kw_cost_range(peak_kw: float, low_per_kw: float, high_per_kw: float, *, min_low: float, min_high: float) -> str:
-    low = max(min_low, peak_kw * low_per_kw)
-    high = max(min_high, peak_kw * high_per_kw)
-    low_rounded = _round_currency(low)
-    high_rounded = max(low_rounded + 5000, _round_currency(high))
-    return f"${low_rounded:,.0f}-${high_rounded:,.0f}"
-
-
-def _round_currency(value: float) -> float:
-    return round(value / 500) * 500
 
 
 def _round_savings(value: float) -> float:
