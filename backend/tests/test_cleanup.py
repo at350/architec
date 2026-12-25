@@ -80,7 +80,7 @@ class DeleteOldAuditsTest(test_database.DatabaseTestCase):
 
         with (
             patch.object(self.repository.storage_service, "_delete_from_supabase", side_effect=fail_for_one),
-            self.assertLogs("auditai.repository", "ERROR"),
+            self.assertLogs("architec.repository", "ERROR"),
         ):
             self.assertEqual(self.repository.delete_audits_older_than(MONTH), 1)
         self.assertEqual(len(self.repository.list_documents(broken)), 1)
@@ -121,7 +121,7 @@ class CleanupThreadTest(unittest.TestCase):
             second.set()
             return 0
 
-        with self.assertLogs("auditai.cleanup", "ERROR"):
+        with self.assertLogs("architec.cleanup", "ERROR"):
             stop = start_cleanup(delete_old, seconds=0.01)
             self.addCleanup(stop.set)
             self.assertTrue(second.wait(5))
