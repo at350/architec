@@ -7,7 +7,7 @@ Architec is a next-generation energy audit platform that transforms hours of man
 Traditional commercial energy audits cost between $15,000 and $50,000 and take months to complete. Architec bypasses this overhead by allowing users to simply describe their building and upload 12 months of utility bills. 
 
 ### Key Features
-- **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.0 Flash.
+- **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.8 Flash.
 - **Weather-Aware Normalization**: Separates heating, cooling, and baseload consumption using statistical regression and local weather data.
 - **3D Digital Twin**: An interactive MapLibre and Three.js visualization that layers solar heatmaps and volumetric thermal plumes onto building models to show energy loss and upgrade potential.
 - **AI Analysis Manager**: A conversational voice assistant powered by ElevenLabs that allows owners to explore their audit results and conservation measures through natural dialogue.
@@ -18,7 +18,7 @@ Traditional commercial energy audits cost between $15,000 and $50,000 and take m
 AuditAI was built using a modern, agentic development workflow and high-performance AI services.
 
 ### AI & Reasoning
-- **Google Gemini 3.0**: Acts as the core intelligence layer for high-accuracy bill OCR and for generating expert-level engineering reports (ASHRAE Level II style).
+- **Google Gemini 3.8 Flash**: Acts as the core intelligence layer for high-accuracy bill OCR and for generating expert-level engineering reports (ASHRAE Level II style).
 - **ElevenLabs**: Powers the "AI Analysis Manager" using unbeatable voice quality and low-latency interaction. We used the Conversational AI widget with Dynamic Variables to inject site-specific audit data into the agent's context window.
 - **Claude / Claude Code**: Served as our agentic team-programmer for architecting complex Three.js thermal mapping shaders and orchestrating the multi-stage AI pipeline.
 - **Appifex AI**: Leveraged for rapid UI and backend prototyping directly from natural language prompts, bypassing manual boilerplate setup.
@@ -52,8 +52,14 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    ```bash
    GEMINI_API_KEY=your_key
    NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
-   NEXT_PUBLIC_MAPBOX_TOKEN=your_token
    # Add other keys as needed, such as NOAA_API_TOKEN
+   ```
+
+   The backend stops AI calls when their cost in a calendar month reaches $50. Audits then use the calculated report, but they cannot read scanned bills. If you change the model, change the prices also.
+   ```bash
+   AUDITAI_MONTHLY_AI_LIMIT_USD=50
+   AUDITAI_AI_INPUT_USD_PER_MILLION=1.50
+   AUDITAI_AI_OUTPUT_USD_PER_MILLION=7.50
    ```
 
    The maps need no key. To use a different map provider, or one that you host, set these addresses to MapLibre styles that use the OpenMapTiles data format:
@@ -73,6 +79,16 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    The backend keeps audits in a SQLite file, `backend/data/auditai.db`. On a host that deletes local files at each release, use a Postgres database instead. The backend makes its tables in a schema with the name `architec`.
    ```bash
    DATABASE_URL=postgresql://user:password@host:5432/database
+   ```
+
+   The address search needs no key. It sends the typed address to [Photon](https://photon.komoot.io), and to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) if Photon has no answer after the visitor pushes the search button. Both are free for reasonable use only. For a site with many visitors, host your own and set these variables:
+   ```bash
+   PHOTON_URL=https://photon.komoot.io/api
+   # "off" stops the use of Nominatim. The public server permits one request each second for the full site,
+   # so set "off" if you run more than one copy of the frontend.
+   NOMINATIM_URL=https://nominatim.openstreetmap.org/search
+   # Add a contact address, so that the services can tell you about problems.
+   GEOCODER_USER_AGENT="Architec/1.0 (energy audit web app)"
    ```
 
 3. **Run the Application**:
