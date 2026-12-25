@@ -5,21 +5,11 @@
  * @see https://elevenlabs.io/docs/agents-platform/customization/llm
  */
 
-export const ELEVENLABS_REPORT_PART_COUNT = 6;
-
 /**
- * Exact JSON keys sent on `dynamic-variables` (snake_case). The agent system prompt must use
- * `{{report_part_1}}` … `{{report_part_6}}` and `{{building_address}}` with these same names (case-sensitive).
+ * The system prompt of the agent must use `{{report_part_1}}` … `{{report_part_6}}` and
+ * `{{building_address}}`. These names are case-sensitive.
  */
-export const ELEVENLABS_DYNAMIC_VARIABLE_KEYS = [
-  "report_part_1",
-  "report_part_2",
-  "report_part_3",
-  "report_part_4",
-  "report_part_5",
-  "report_part_6",
-  "building_address",
-] as const;
+export const ELEVENLABS_REPORT_PART_COUNT = 6;
 
 export const ELEVENLABS_MAX_CHARS_PER_REPORT_PART = 250_000;
 
@@ -133,13 +123,4 @@ export function fitDynamicVariablesForWebWidget(
 
   v[k1] = NOTICE;
   return v;
-}
-
-export function fingerprintDynamicVariablesJson(json: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < json.length; i++) {
-    h ^= json.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(36);
 }
