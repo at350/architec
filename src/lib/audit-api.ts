@@ -30,7 +30,7 @@ export interface WeatherMonthFeature {
   cdd: number;
   station_id: string;
   station_name: string;
-  source: "noaa" | "climate_zone_fallback";
+  source: "noaa" | "climate_normals" | "climate_zone_fallback";
 }
 
 export interface PeerClusterAssignment {

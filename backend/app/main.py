@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .ai_budget import AIBudget
 from .analytics.peer import PeerClusterService
 from .config import settings
 from .db import connect, init_db
@@ -40,11 +41,17 @@ peer_data_path = Path(__file__).resolve().parents[1] / "data" / "cbecs_2018_publ
 if not peer_data_path.exists():
     peer_data_path = Path(__file__).resolve().parents[1] / "data" / "cbecs_clusters.json"
 
+ai_budget = AIBudget(
+    conn,
+    monthly_limit_usd=settings.monthly_ai_limit_usd,
+    input_usd_per_million=settings.ai_input_usd_per_million,
+    output_usd_per_million=settings.ai_output_usd_per_million,
+)
 pipeline = AuditPipeline(
     repository=repository,
-    ocr_service=OCRService(settings.gemini_api_key, settings.ocr_model),
+    ocr_service=OCRService(settings.gemini_api_key, settings.ocr_model, ai_budget),
     weather_service=WeatherService(settings.noaa_api_token),
-    reasoning_service=ReasoningService(settings.gemini_api_key, settings.reasoning_model),
+    reasoning_service=ReasoningService(settings.gemini_api_key, settings.reasoning_model, ai_budget),
     peer_service=PeerClusterService(peer_data_path),
 )
 

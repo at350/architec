@@ -20,6 +20,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { WeatherLabel } from "@/components/report/WeatherLabel";
 import { AuditTerminal } from "@/components/site/AuditTerminal";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useAudit } from "@/context/AuditContext";
@@ -144,7 +145,7 @@ export default function ResultsDashboard() {
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-blue-dim)] px-3 py-2 font-mono text-[0.64rem] uppercase tracking-[0.14em] text-mid-navy">
-                  <BarChart3 className="h-3.5 w-3.5" /> Weather-aware
+                  <BarChart3 className="h-3.5 w-3.5" /> <WeatherLabel />
                 </span>
               </div>
 
