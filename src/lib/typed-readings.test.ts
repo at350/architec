@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { EMPTY_MONTH, monthKey, readTypedMonths, yearEndingWith } from "./typed-readings.ts";
+
+test("makes a year that crosses the end of a calendar year", () => {
+  const months = yearEndingWith("2025-02");
+  assert.equal(months.length, 12);
+  assert.deepEqual([months[0], months[9], months[10], months[11]], ["2024-03", "2024-12", "2025-01", "2025-02"]);
+  assert.equal(monthKey(new Date(2026, 0, 31), -1), "2025-12");
+});
+
+test("reads numbers with commas and a dollar sign, and leaves out empty months", () => {
+  const { readings, message } = readTypedMonths(["2025-01", "2025-02"], {
+    "2025-01": { kwh: "12,500", therms: "", cost: "$1,850.75" },
+  });
+  assert.equal(message, "");
+  assert.deepEqual(readings, [{ month: "2025-01", kwh: 12500, therms: 0, peakKw: null, cost: 1850.75 }]);
+});
+
+test("names the month with an incorrect number", () => {
+  for (const kwh of ["-5", "12 MWh", "1e99", "."]) {
+    const { message, invalidFields } = readTypedMonths(["2025-01"], { "2025-01": { ...EMPTY_MONTH, kwh } });
+    assert.equal(message, "Use only positive numbers for January 2025.", kwh);
+    assert.deepEqual(invalidFields, ["2025-01.kwh"]);
+  }
+});
+
+test("asks for energy when a month has only a cost, or when there is nothing", () => {
+  const costOnly = readTypedMonths(["2025-01"], { "2025-01": { ...EMPTY_MONTH, cost: "100" } });
+  assert.match(costOnly.message, /electricity or the gas for January 2025/);
+  assert.match(readTypedMonths(["2025-01"], {}).message, /one month or more/);
+});
