@@ -164,7 +164,7 @@ class OCRService:
 def _is_image_document(document: UploadedDocument) -> bool:
     mime_type = (document.mime_type or "").lower()
     filename = document.filename.lower()
-    return mime_type.startswith("image/") or filename.endswith((".png", ".jpg", ".jpeg", ".webp"))
+    return mime_type.startswith("image/") or filename.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif"))
 
 
 def _extract_structured_pdf(document: UploadedDocument) -> OCRDocumentResult | None:
