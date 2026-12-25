@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Map, { Marker } from "@vis.gl/react-maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -9,14 +9,22 @@ import { Check } from "lucide-react";
 import { useAudit } from "@/context/AuditContext";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
+import { MonthlyNumbers } from "@/components/ui/MonthlyNumbers";
 import { MapUnavailable } from "@/components/visualization/MapUnavailable";
 import { MAP_STYLE_LIGHT } from "@/lib/map-config";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
-import { messageForError, requestJson } from "@/lib/audit-request";
+import { messageForError, requestJson, VisitorError } from "@/lib/audit-request";
+import { forgetRunningAudit, getRunningAuditId, saveRunningAuditId } from "@/lib/saved-audit";
+import { monthKey, readTypedMonths, yearEndingWith, type TypedMonth } from "@/lib/typed-readings";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
+
+const billSources = [
+  { id: "files", label: "Upload the bills" },
+  { id: "typed", label: "Type the numbers" },
+] as const;
 
 const buildingTypes = [
   { value: "office", label: "Office" },
@@ -54,6 +62,21 @@ type LocationSuggestion = {
   center: [number, number];
 };
 
+const stageToIndex: Record<AuditStatus["stage"], number> = {
+  created: 0,
+  queued: 0,
+  ocr: 1,
+  normalize: 1,
+  weather: 2,
+  analytics: 2,
+  diagnostics: 3,
+  recommendations: 3,
+  report: 3,
+  completed: 4,
+  needs_review: 4,
+  failed: 4,
+};
+
 export default function AuditWizard() {
   const router = useRouter();
   const { buildingInfo, setBuildingInfo, setAuditId, setAuditResults } = useAudit();
@@ -65,30 +88,24 @@ export default function AuditWizard() {
   const [locationError, setLocationError] = useState("");
   const [mapFailed, setMapFailed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [billSource, setBillSource] = useState<(typeof billSources)[number]["id"]>("files");
+  const [lastBillMonth, setLastBillMonth] = useState(() => monthKey(new Date(), -1));
+  const [typedValues, setTypedValues] = useState<Record<string, TypedMonth>>({});
+  const typedMonths = yearEndingWith(lastBillMonth);
+  const typed = readTypedMonths(typedMonths, typedValues);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
+  // The audit that can still be running, although the service does not answer.
+  const [lostAuditId, setLostAuditId] = useState<string | null>(null);
+  const isOpenRef = useRef(false);
+  const hasStartedRef = useRef(false);
   const [showStepError, setShowStepError] = useState(false);
   const skipNextAutocompleteRef = useRef(false);
   const cancelAutocompleteRef = useRef<() => void>(() => {});
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const suggestionListRef = useRef<HTMLUListElement>(null);
-
-  const stageToIndex: Record<AuditStatus["stage"], number> = {
-    created: 0,
-    queued: 0,
-    ocr: 1,
-    normalize: 1,
-    weather: 2,
-    analytics: 2,
-    diagnostics: 3,
-    recommendations: 3,
-    report: 3,
-    completed: 4,
-    needs_review: 4,
-    failed: 4,
-  };
 
   // `submitted`: the visitor pushed the button. Some search services do not permit searches during typing.
   const searchLocations = async (query: string, submitted: boolean, signal?: AbortSignal) => {
@@ -183,6 +200,54 @@ export default function AuditWizard() {
     }
   };
 
+  const followAudit = useCallback(async (auditId: string) => {
+    setLostAuditId(null);
+    try {
+      await waitForAudit({
+        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
+        onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
+      });
+      const results = await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" });
+      // The visitor went to a different page. The audit opens when they come back.
+      if (!isOpenRef.current) {
+        return;
+      }
+      forgetRunningAudit();
+      setAuditResults(results);
+      setAnalysisStage(4);
+      setTimeout(() => {
+        router.push("/results");
+      }, 900);
+    } catch (error) {
+      if (error instanceof VisitorError && error.temporary) {
+        setLostAuditId(auditId);
+        return;
+      }
+      forgetRunningAudit();
+      setAnalysisError(messageForError(error));
+      setIsSubmitting(false);
+    }
+  }, [router, setAnalysisError, setAuditResults]);
+
+  useEffect(() => {
+    // React runs this two times in development.
+    const isFirstRun = !hasStartedRef.current;
+    hasStartedRef.current = true;
+    isOpenRef.current = true;
+    const auditId = getRunningAuditId();
+    if (isFirstRun && auditId) {
+      // The page loads again while an audit runs.
+      void Promise.resolve().then(() => {
+        setIsSubmitting(true);
+        setAnalysisStage(1);
+        return followAudit(auditId);
+      });
+    }
+    return () => {
+      isOpenRef.current = false;
+    };
+  }, [followAudit]);
+
   const runFullAnalysis = async () => {
     const firstWrongStep = steps.findIndex((_, step) => checkStep(buildingInfo, step).message !== "");
     if (firstWrongStep !== -1) {
@@ -191,7 +256,11 @@ export default function AuditWizard() {
       return;
     }
 
-    if (files.length === 0) {
+    if (billSource === "typed" && typed.message) {
+      setShowStepError(true);
+      return;
+    }
+    if (billSource === "files" && files.length === 0) {
       setAnalysisError("Upload one utility bill or more before you run the audit.");
       return;
     }
@@ -208,26 +277,25 @@ export default function AuditWizard() {
       });
       setAuditId(auditId);
 
-      const uploadFormData = new FormData();
-      files.forEach((file) => uploadFormData.append("files", file));
       setAnalysisStage(1);
-      await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
+      if (billSource === "typed") {
+        // This also starts the audit.
+        await requestJson(`/api/audits/${auditId}/readings/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            readings: typed.readings.map(({ month, kwh, therms, cost }) => ({ month, kwh, therms, cost, confidence: 1 })),
+          }),
+        });
+      } else {
+        const uploadFormData = new FormData();
+        files.forEach((file) => uploadFormData.append("files", file));
+        await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
+        await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
+      }
 
-      await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
-
-      await waitForAudit({
-        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
-        onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
-      });
-
-      setAuditResults(
-        await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" }),
-      );
-      setAnalysisStage(4);
-
-      setTimeout(() => {
-        router.push("/results");
-      }, 900);
+      saveRunningAuditId(auditId);
+      void followAudit(auditId);
     } catch (error) {
       setAnalysisError(messageForError(error));
       setIsSubmitting(false);
@@ -245,7 +313,7 @@ export default function AuditWizard() {
   // The message goes away by itself when the visitor corrects the field.
   const { message: stepMessage, invalidFields } = checkStep(buildingInfo, activeStep);
   const showInvalid = (field: string) => showStepError && invalidFields.includes(field);
-  const stepError = showStepError ? stepMessage : "";
+  const stepError = showStepError ? stepMessage || (activeStep === 3 && billSource === "typed" ? typed.message : "") : "";
 
   const continueToNextStep = () => {
     if (stepMessage) {
@@ -279,11 +347,25 @@ export default function AuditWizard() {
     }
   };
 
+  if (lostAuditId) {
+    return (
+      <main className="mx-auto max-w-2xl px-5 py-16 sm:px-8 lg:py-24">
+        <div role="alert">
+          <h1 className="title">The audit service does not answer</h1>
+          <p className="mt-4 text-lg text-body">Your audit can still be running. Check your internet connection, then try again.</p>
+        </div>
+        <button type="button" className="btn-primary mt-8" onClick={() => void followAudit(lostAuditId)}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+
   if (isSubmitting) {
     return (
       <main className="mx-auto max-w-2xl px-5 py-16 sm:px-8 lg:py-24">
         <h1 className="title">Your audit is running</h1>
-        <p className="mt-4 text-lg text-body">This can take a few minutes. Keep this page open.</p>
+        <p className="mt-4 text-lg text-body">This can take a few minutes. After the bills are sent, you can close this page and come back later in the same browser.</p>
         <div className="mt-12">
           <LoadingPipeline
             activeStageIdx={analysisStage}
@@ -558,13 +640,51 @@ export default function AuditWizard() {
 
           {activeStep === 3 && (
             <div className="mt-4">
-              <p className="mb-8 max-w-xl text-lg text-body">
-                Add electricity and gas bills. Twelve months give the best result, but you can start with fewer.
+              <p className="max-w-xl text-lg text-body">
+                Add the bills for electricity, gas, fuel oil, propane and steam. Twelve months give the best result, but you can start with fewer.
               </p>
-              <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
-              <p className="mt-7 max-w-xl text-body">
-                Architec uses your bills only for this audit. They are not used to train public models.
-              </p>
+              <fieldset className="mb-8 mt-6">
+                <legend className="font-semibold">How do you want to add them?</legend>
+                <div className="mt-2 flex flex-wrap gap-x-8">
+                  {billSources.map((source) => (
+                    <label key={source.id} className="flex cursor-pointer items-center gap-2.5 py-2.5">
+                      <input
+                        type="radio"
+                        name="bill-source"
+                        className="h-5 w-5 accent-[var(--ink)]"
+                        checked={billSource === source.id}
+                        onChange={() => {
+                          setBillSource(source.id);
+                          setShowStepError(false);
+                          setAnalysisError("");
+                        }}
+                      />
+                      {source.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {billSource === "files" ? (
+                <>
+                  <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
+                  <p className="mt-7 max-w-xl text-body">
+                    Architec uses your bills only for this audit. They are not used to train public models.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <MonthlyNumbers
+                    months={typedMonths}
+                    values={typedValues}
+                    invalidFields={showStepError ? typed.invalidFields : []}
+                    onLastMonthChange={setLastBillMonth}
+                    onValuesChange={setTypedValues}
+                  />
+                  <p className="mt-4 max-w-xl text-body">
+                    For fuel oil, propane or steam, send the bill files.
+                  </p>
+                </>
+              )}
             </div>
           )}
 

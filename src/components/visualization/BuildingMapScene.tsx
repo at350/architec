@@ -209,9 +209,6 @@ function distanceToCenter(ring: [number, number][], lng: number, lat: number) {
   return Math.hypot(centroid.lng - lng, centroid.lat - lat);
 }
 
-
-
-
 function pointInGeoRing(lng: number, lat: number, ring: [number, number][]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -234,31 +231,6 @@ function polygonsTouch(p1: [number, number][], p2: [number, number][]) {
     }
   }
   return false;
-}
-
-function expandGeoBounds(bounds: GeoBounds, ratio = 0.08) {
-  const lngPad = Math.max((bounds.east - bounds.west) * ratio, 0.00004);
-  const latPad = Math.max((bounds.north - bounds.south) * ratio, 0.00004);
-  return {
-    west: bounds.west - lngPad,
-    east: bounds.east + lngPad,
-    south: bounds.south - latPad,
-    north: bounds.north + latPad,
-  };
-}
-
-function pointInGeoBounds(lng: number, lat: number, bounds: GeoBounds) {
-  return lng >= bounds.west && lng <= bounds.east && lat >= bounds.south && lat <= bounds.north;
-}
-
-function ringMatchesGeoBounds(ring: [number, number][], bounds: GeoBounds) {
-  const centroid = centroidOfRing(ring);
-  if (pointInGeoBounds(centroid.lng, centroid.lat, bounds)) {
-    return true;
-  }
-
-  const verticesInside = ring.filter(([lng, lat]) => pointInGeoBounds(lng, lat, bounds)).length;
-  return verticesInside >= 2;
 }
 
 function ringsConnected(a: [number, number][], b: [number, number][]) {
@@ -470,20 +442,6 @@ function centroidOfLocalRing(ring: LocalPoint[]) {
   return { x: sum.x / ring.length, z: sum.z / ring.length };
 }
 
-function pointInLocalRing(point: LocalPoint, ring: LocalPoint[]) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i].x;
-    const zi = ring[i].z;
-    const xj = ring[j].x;
-    const zj = ring[j].z;
-    if ((zi > point.z) !== (zj > point.z) && point.x < ((xj - xi) * (point.z - zi)) / (zj - zi) + xi) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
 function createLocalProjector(centerLng: number, centerLat: number) {
   const center = MercatorCoordinate.fromLngLat([centerLng, centerLat], 0);
   const scale = center.meterInMercatorCoordinateUnits();
@@ -524,27 +482,6 @@ function applyUvCalibration(
   return {
     u: clamp01(centeredU * calibration.scaleX + 0.5 + calibration.offsetX),
     v: clamp01(centeredV * calibration.scaleY + 0.5 + calibration.offsetY),
-  };
-}
-
-function localBoundsToGeoBounds(
-  bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
-  centerLng: number,
-  centerLat: number,
-): GeoBounds {
-  const projector = createLocalProjector(centerLng, centerLat);
-  const corners = [
-    projector.toLngLat({ x: bounds.minX, z: bounds.minZ }),
-    projector.toLngLat({ x: bounds.maxX, z: bounds.minZ }),
-    projector.toLngLat({ x: bounds.maxX, z: bounds.maxZ }),
-    projector.toLngLat({ x: bounds.minX, z: bounds.maxZ }),
-  ];
-
-  return {
-    west: Math.min(...corners.map((corner) => corner.lng)),
-    south: Math.min(...corners.map((corner) => corner.lat)),
-    east: Math.max(...corners.map((corner) => corner.lng)),
-    north: Math.max(...corners.map((corner) => corner.lat)),
   };
 }
 
@@ -674,85 +611,6 @@ function createRoofShaderMaterial(
   return { material, uniforms };
 }
 
-function createWallShaderMaterial(
-  thermalTexture: THREE.DataTexture,
-  hotspots: number[],
-) {
-  const paddedHotspots = [...hotspots].slice(0, 4);
-  while (paddedHotspots.length < 4) {
-    paddedHotspots.push(-10);
-  }
-
-  const uniforms = {
-    uThermal: { value: thermalTexture },
-    uVisible: { value: 1 },
-    uTime: { value: 0 },
-    uHotspots: { value: paddedHotspots },
-    uHotspotCount: { value: Math.min(hotspots.length, 4) },
-  };
-
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms,
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      void main() {
-        vUv = uv;
-        vNormal = normalMatrix * normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D uThermal;
-      uniform float uVisible;
-      uniform float uTime;
-      uniform float uHotspotCount;
-      uniform float uHotspots[4];
-      varying vec2 vUv;
-      varying vec3 vNormal;
-
-      vec3 thermalRamp(float t) {
-        float s = clamp(t, 0.0, 1.0);
-        vec3 cold = vec3(0.18, 0.42, 0.98);
-        vec3 mid = vec3(1.0, 0.8, 0.22);
-        vec3 hot = vec3(1.0, 0.26, 0.08);
-        return s < 0.58 ? mix(cold, mid, s / 0.58) : mix(mid, hot, (s - 0.58) / 0.42);
-      }
-
-      void main() {
-        float thermal = texture2D(uThermal, vec2(vUv.x, 1.0 - vUv.y)).r;
-        float pulse = sin(vUv.y * 14.0 - uTime * 1.4 + vUv.x * 8.0) * 0.5 + 0.5;
-        float hotspotGlow = 0.0;
-        for (int i = 0; i < 4; i++) {
-          if (float(i) < uHotspotCount) {
-            float spread = exp(-pow((vUv.x - uHotspots[i]) * 12.0, 2.0));
-            float plume = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.22, 0.85, vUv.y));
-            hotspotGlow += spread * plume;
-          }
-        }
-        float edgeGlow = pow(1.0 - abs(vUv.x * 2.0 - 1.0), 0.6);
-        vec3 color = thermalRamp(thermal);
-        color += vec3(1.0, 0.92, 0.62) * hotspotGlow * (0.3 + pulse * 0.24);
-        color += vec3(1.0, 0.7, 0.28) * edgeGlow * 0.04;
-        float shade = 0.72 + max(dot(normalize(vNormal), normalize(vec3(0.35, 0.8, 0.25))), 0.0) * 0.28;
-        float alpha = (0.08 + thermal * 0.26 + hotspotGlow * 0.22) * uVisible;
-        alpha *= smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.68, vUv.y);
-        gl_FragColor = vec4(color * shade, clamp(alpha, 0.0, 0.58));
-      }
-    `,
-  });
-
-  material.polygonOffset = true;
-  material.polygonOffsetFactor = -1;
-  material.polygonOffsetUnits = -1;
-
-  return { material, uniforms };
-}
-
 function createThermalGridTexture(surface: ReturnType<typeof applyScenarioToThermal>[number]) {
   return createTexture(
     {
@@ -762,155 +620,6 @@ function createThermalGridTexture(surface: ReturnType<typeof applyScenarioToTher
     },
     true,
   );
-}
-
-function getGridRectForMask(
-  maskGrid: VisualizationGrid,
-  threshold = 0.05,
-) {
-  let minCol = maskGrid.width;
-  let minRow = maskGrid.height;
-  let maxCol = -1;
-  let maxRow = -1;
-
-  for (let row = 0; row < maskGrid.height; row += 1) {
-    for (let col = 0; col < maskGrid.width; col += 1) {
-      const value = maskGrid.values[row * maskGrid.width + col];
-      if (value > threshold) {
-        if (col < minCol) minCol = col;
-        if (col > maxCol) maxCol = col;
-        if (row < minRow) minRow = row;
-        if (row > maxRow) maxRow = row;
-      }
-    }
-  }
-
-  if (maxCol < minCol || maxRow < minRow) {
-    return null;
-  }
-
-  const padX = Math.max(2, Math.round((maxCol - minCol + 1) * 0.05));
-  const padY = Math.max(2, Math.round((maxRow - minRow + 1) * 0.05));
-  return {
-    minCol: Math.max(0, minCol - padX),
-    maxCol: Math.min(maskGrid.width - 1, maxCol + padX),
-    minRow: Math.max(0, minRow - padY),
-    maxRow: Math.min(maskGrid.height - 1, maxRow + padY),
-  };
-}
-
-function scaleRectToGrid(
-  rect: { minCol: number; maxCol: number; minRow: number; maxRow: number },
-  source: VisualizationGrid,
-  target: VisualizationGrid,
-) {
-  if (source.width === target.width && source.height === target.height) {
-    return rect;
-  }
-
-  return {
-    minCol: Math.max(0, Math.floor((rect.minCol / Math.max(1, source.width - 1)) * Math.max(1, target.width - 1))),
-    maxCol: Math.min(target.width - 1, Math.ceil((rect.maxCol / Math.max(1, source.width - 1)) * Math.max(1, target.width - 1))),
-    minRow: Math.max(0, Math.floor((rect.minRow / Math.max(1, source.height - 1)) * Math.max(1, target.height - 1))),
-    maxRow: Math.min(target.height - 1, Math.ceil((rect.maxRow / Math.max(1, source.height - 1)) * Math.max(1, target.height - 1))),
-  };
-}
-
-function boundsForGridRect(
-  bounds: GeoBounds,
-  grid: VisualizationGrid,
-  rect: { minCol: number; maxCol: number; minRow: number; maxRow: number },
-): GeoBounds {
-  const lngSpan = bounds.east - bounds.west;
-  const latSpan = bounds.north - bounds.south;
-
-  return {
-    west: bounds.west + (rect.minCol / Math.max(grid.width, 1)) * lngSpan,
-    east: bounds.west + ((rect.maxCol + 1) / Math.max(grid.width, 1)) * lngSpan,
-    north: bounds.north - (rect.minRow / Math.max(grid.height, 1)) * latSpan,
-    south: bounds.north - ((rect.maxRow + 1) / Math.max(grid.height, 1)) * latSpan,
-  };
-}
-
-function cropGrid(
-  grid: VisualizationGrid,
-  rect: { minCol: number; maxCol: number; minRow: number; maxRow: number },
-): VisualizationGrid {
-  const width = rect.maxCol - rect.minCol + 1;
-  const height = rect.maxRow - rect.minRow + 1;
-  const values: number[] = [];
-
-  for (let row = rect.minRow; row <= rect.maxRow; row += 1) {
-    for (let col = rect.minCol; col <= rect.maxCol; col += 1) {
-      values.push(grid.values[row * grid.width + col]);
-    }
-  }
-
-  return { width, height, values };
-}
-
-function smoothMaskedGrid(
-  grid: VisualizationGrid,
-  maskGrid: VisualizationGrid,
-  passes = 5,
-) {
-  if (grid.width !== maskGrid.width || grid.height !== maskGrid.height) {
-    return grid;
-  }
-
-  let values = [...grid.values];
-  const offsets = [
-    [-1, -1, 0.7],
-    [0, -1, 1],
-    [1, -1, 0.7],
-    [-1, 0, 1],
-    [1, 0, 1],
-    [-1, 1, 0.7],
-    [0, 1, 1],
-    [1, 1, 0.7],
-  ] as const;
-
-  for (let pass = 0; pass < passes; pass += 1) {
-    const next = [...values];
-
-    for (let row = 0; row < grid.height; row += 1) {
-      for (let col = 0; col < grid.width; col += 1) {
-        const index = row * grid.width + col;
-        if (maskGrid.values[index] <= 0.04) {
-          next[index] = 0;
-          continue;
-        }
-
-        let sum = values[index] * 1.8;
-        let weight = 1.8;
-
-        offsets.forEach(([dx, dy, neighborWeight]) => {
-          const nextCol = col + dx;
-          const nextRow = row + dy;
-          if (nextCol < 0 || nextCol >= grid.width || nextRow < 0 || nextRow >= grid.height) {
-            return;
-          }
-
-          const neighborIndex = nextRow * grid.width + nextCol;
-          if (maskGrid.values[neighborIndex] <= 0.04) {
-            return;
-          }
-
-          sum += values[neighborIndex] * neighborWeight;
-          weight += neighborWeight;
-        });
-
-        next[index] = sum / Math.max(weight, 1e-6);
-      }
-    }
-
-    values = next;
-  }
-
-  return {
-    ...grid,
-    values: values.map((value, index) => (maskGrid.values[index] > 0.04 ? Number(value.toFixed(6)) : 0)),
-  };
 }
 
 function smoothGrid(
@@ -963,68 +672,6 @@ function smoothGrid(
   };
 }
 
-function sampleGrid(grid: VisualizationGrid, u: number, v: number) {
-  const x = Math.min(grid.width - 1, Math.max(0, u * (grid.width - 1)));
-  const y = Math.min(grid.height - 1, Math.max(0, (1 - v) * (grid.height - 1)));
-  const x0 = Math.floor(x);
-  const y0 = Math.floor(y);
-  const x1 = Math.min(grid.width - 1, x0 + 1);
-  const y1 = Math.min(grid.height - 1, y0 + 1);
-  const tx = x - x0;
-  const ty = y - y0;
-
-  const topLeft = grid.values[y0 * grid.width + x0];
-  const topRight = grid.values[y0 * grid.width + x1];
-  const bottomLeft = grid.values[y1 * grid.width + x0];
-  const bottomRight = grid.values[y1 * grid.width + x1];
-  const top = topLeft * (1 - tx) + topRight * tx;
-  const bottom = bottomLeft * (1 - tx) + bottomRight * tx;
-  return top * (1 - ty) + bottom * ty;
-}
-
-function resampleGridToBounds(
-  grid: VisualizationGrid,
-  fromBounds: GeoBounds,
-  toBounds: GeoBounds,
-  width: number,
-  height: number,
-) {
-  const values: number[] = [];
-
-  for (let row = 0; row < height; row += 1) {
-    const v = 1 - (row + 0.5) / height;
-    const lat = toBounds.south + (toBounds.north - toBounds.south) * v;
-    const sourceV = (lat - fromBounds.south) / Math.max(fromBounds.north - fromBounds.south, 1e-9);
-
-    for (let col = 0; col < width; col += 1) {
-      const u = (col + 0.5) / width;
-      const lng = toBounds.west + (toBounds.east - toBounds.west) * u;
-      const sourceU = (lng - fromBounds.west) / Math.max(fromBounds.east - fromBounds.west, 1e-9);
-      values.push(Number(sampleGrid(grid, clamp01(sourceU), clamp01(sourceV)).toFixed(6)));
-    }
-  }
-
-  return { width, height, values };
-}
-
-function isReasonableGeoBounds(bounds: GeoBounds | null | undefined) {
-  if (!bounds) {
-    return false;
-  }
-  return (
-    Number.isFinite(bounds.west) &&
-    Number.isFinite(bounds.east) &&
-    Number.isFinite(bounds.south) &&
-    Number.isFinite(bounds.north) &&
-    Math.abs(bounds.west) <= 180 &&
-    Math.abs(bounds.east) <= 180 &&
-    Math.abs(bounds.south) <= 90 &&
-    Math.abs(bounds.north) <= 90 &&
-    bounds.east > bounds.west &&
-    bounds.north > bounds.south
-  );
-}
-
 function prepareRoofGrids(
   solar: SolarVisualization,
   month: number,
@@ -1035,53 +682,6 @@ function prepareRoofGrids(
     coverageGrid: solar.coverageGrid,
     confidenceGrid: solar.confidenceGrid,
     renderBounds: solar.renderBounds,
-  };
-}
-
-function fitRoofGridsToShell(
-  roofGrids: {
-    solarGrid: VisualizationGrid;
-    observedSolarGrid: VisualizationGrid;
-    coverageGrid: VisualizationGrid;
-    confidenceGrid: VisualizationGrid;
-    renderBounds: GeoBounds;
-  },
-  shellBounds: GeoBounds,
-) {
-  const sourceRect = getGridRectForMask(roofGrids.coverageGrid, 0.08);
-  if (!sourceRect) {
-    return {
-      ...roofGrids,
-      renderBounds: shellBounds,
-    };
-  }
-
-  const scaledSolarRect = scaleRectToGrid(sourceRect, roofGrids.coverageGrid, roofGrids.solarGrid);
-  const scaledObservedRect = scaleRectToGrid(sourceRect, roofGrids.coverageGrid, roofGrids.observedSolarGrid);
-  const scaledConfidenceRect = scaleRectToGrid(sourceRect, roofGrids.coverageGrid, roofGrids.confidenceGrid);
-  const croppedBounds = boundsForGridRect(roofGrids.renderBounds, roofGrids.coverageGrid, sourceRect);
-  const croppedSolarGrid = cropGrid(roofGrids.solarGrid, scaledSolarRect);
-  const croppedObservedGrid = cropGrid(roofGrids.observedSolarGrid, scaledObservedRect);
-  const croppedCoverageGrid = cropGrid(roofGrids.coverageGrid, sourceRect);
-  const croppedConfidenceGrid = cropGrid(roofGrids.confidenceGrid, scaledConfidenceRect);
-  const width = roofGrids.solarGrid.width;
-  const height = roofGrids.solarGrid.height;
-
-  return {
-    solarGrid: smoothGrid(
-      resampleGridToBounds(croppedSolarGrid, croppedBounds, shellBounds, width, height),
-      1,
-    ),
-    observedSolarGrid: resampleGridToBounds(
-      croppedObservedGrid,
-      croppedBounds,
-      shellBounds,
-      width,
-      height,
-    ),
-    coverageGrid: resampleGridToBounds(croppedCoverageGrid, croppedBounds, shellBounds, width, height),
-    confidenceGrid: resampleGridToBounds(croppedConfidenceGrid, croppedBounds, shellBounds, width, height),
-    renderBounds: shellBounds,
   };
 }
 
@@ -1222,68 +822,6 @@ function buildExteriorEdges(
         entranceWeight,
       } satisfies ExteriorEdge;
     });
-}
-
-function buildWallMeshes(
-  exteriorEdges: ExteriorEdge[],
-  thermalSurfaces: ReturnType<typeof applyScenarioToThermal>,
-) {
-  const surfaceMap = new globalThis.Map(thermalSurfaces.map((surface) => [surface.kind, surface]));
-  const meshes: THREE.Mesh[] = [];
-  const uniforms: Array<Record<string, THREE.IUniform<unknown>>> = [];
-  const textures: Partial<Record<string, THREE.DataTexture>> = {};
-
-  exteriorEdges.forEach((edge) => {
-    const surface = surfaceMap.get(edge.kind);
-    if (!surface || edge.length < 1.5) {
-      return;
-    }
-
-    const texture = textures[edge.kind] ?? createThermalGridTexture(surface);
-    textures[edge.kind] = texture;
-    const { material, uniforms: wallUniforms } = createWallShaderMaterial(
-      texture,
-      edge.hotspots,
-    );
-
-    const outwardOffset = 0.55;
-    const heightInset = 0.2;
-    const baseStart = {
-      x: edge.start.x + edge.normal.x * outwardOffset,
-      z: edge.start.z + edge.normal.z * outwardOffset,
-    };
-    const baseEnd = {
-      x: edge.end.x + edge.normal.x * outwardOffset,
-      z: edge.end.z + edge.normal.z * outwardOffset,
-    };
-
-    const geometry = new THREE.BufferGeometry();
-    const positions = Float32Array.from([
-      baseStart.x, heightInset, baseStart.z,
-      baseEnd.x, heightInset, baseEnd.z,
-      baseStart.x, edge.height + 0.45, baseStart.z,
-      baseEnd.x, edge.height + 0.45, baseEnd.z,
-    ]);
-    const uv = Float32Array.from([
-      0, 0,
-      1, 0,
-      0, 1,
-      1, 1,
-    ]);
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    geometry.setIndex([0, 1, 2, 2, 1, 3]);
-    geometry.computeVertexNormals();
-
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.renderOrder = 2;
-    mesh.userData.kind = edge.kind;
-    mesh.userData.visualization = true;
-    meshes.push(mesh);
-    uniforms.push(wallUniforms);
-  });
-
-  return { meshes, uniforms, textures };
 }
 
 function createParticleSystem(exteriorEdges: ExteriorEdge[]) {

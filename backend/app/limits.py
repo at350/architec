@@ -20,6 +20,13 @@ def detect_file_type(content: bytes) -> str | None:
         return "image/jpeg"
     if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
         return "image/webp"
+    # iPhone photos. The first brand can be general, so look also in the list of compatible brands.
+    if content[4:8] == b"ftyp":
+        brands = content[8 : min(int.from_bytes(content[:4], "big"), 256)]
+        if content[8:12] in {b"heic", b"heix"}:
+            return "image/heic"
+        if content[8:12] == b"mif1" and (b"heic" in brands or b"heix" in brands):
+            return "image/heif"
     return None
 
 

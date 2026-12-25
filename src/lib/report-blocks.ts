@@ -1,4 +1,5 @@
 export type ReportBlock =
+  /** The level is the depth in the report: a heading is at most one level below the heading that contains it. */
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
   | { kind: "bullets"; items: string[] }
   | { kind: "numbers"; start: number; items: string[] }
@@ -34,6 +35,8 @@ function startsTable(lines: string[], index: number) {
 export function parseReport(markdown: string): ReportBlock[] {
   const lines = markdown.split(/\r?\n/);
   const blocks: ReportBlock[] = [];
+  // The number of "#" characters of each heading that contains the current line.
+  const openHeadings: number[] = [];
   let index = 0;
 
   function takeItems(pattern: RegExp, group: number) {
@@ -51,7 +54,11 @@ export function parseReport(markdown: string): ReportBlock[] {
     if (!line.trim() || RULE.test(line)) {
       index += 1;
     } else if (heading) {
-      blocks.push({ kind: "heading", level: Math.min(heading[1].length, 3) as 1 | 2 | 3, text: heading[2] });
+      while (openHeadings.length > 0 && openHeadings[openHeadings.length - 1] >= heading[1].length) {
+        openHeadings.pop();
+      }
+      openHeadings.push(heading[1].length);
+      blocks.push({ kind: "heading", level: Math.min(openHeadings.length, 3) as 1 | 2 | 3, text: heading[2] });
       index += 1;
     } else if (BULLET.test(line)) {
       blocks.push({ kind: "bullets", items: takeItems(BULLET, 1) });

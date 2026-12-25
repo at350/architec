@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+import logging
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
+from datetime import timedelta
 from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .ai_budget import AIBudget
 from .analytics.peer import PeerClusterService
+from .cleanup import start_cleanup
 from .config import settings
 from .db import connect, init_db
 from .limits import MEGABYTE, BodyLimitMiddleware, detect_file_type
 from .pipeline import AuditPipeline
 from .queue import AuditJobQueue
-from .repository import AuditRepository
+from .repository import AuditNotFound, AuditRepository, ResultsNotReady
 from .schemas import CreateAuditRequest, CreateAuditResponse, ReviewReadingsRequest
 from .services.ocr import OCRService
 from .services.reasoning import ReasoningService
@@ -21,7 +28,25 @@ from .services.weather import WeatherService
 from .usage import DailyLimitReached, VisitorUsage, normalize_visitor
 
 
-app = FastAPI(title=settings.app_name)
+# Without this, Python drops all messages below the level WARNING.
+logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+logger = logging.getLogger("architec.api")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.keep_audits_days <= 0:
+        yield
+        return
+    max_age = timedelta(days=settings.keep_audits_days)
+    stop = start_cleanup(lambda: repository.delete_audits_older_than(max_age))
+    yield
+    stop.set()
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.add_middleware(BodyLimitMiddleware)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
 conn = connect(settings.database_url or settings.database_path)
@@ -75,6 +100,16 @@ def require_audit_access(
         )
 
 
+@app.exception_handler(AuditNotFound)
+def audit_not_found(_: Request, __: AuditNotFound) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "This audit does not exist."})
+
+
+@app.exception_handler(ResultsNotReady)
+def results_not_ready(_: Request, __: ResultsNotReady) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "This audit has no results yet."})
+
+
 def get_visitor(request: Request) -> str | None:
     # Only the website can reach the backend, so this header comes from the website and not from the visitor.
     address = request.headers.get("X-Visitor-Address") or (request.client.host if request.client else None)
@@ -118,12 +153,35 @@ def create_audit(payload: CreateAuditRequest, visitor: str | None = Depends(get_
     )
 
 
-@audit_router.post("/files")
-async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> dict[str, object]:
+_uploading: set[str] = set()
+_uploading_lock = Lock()
+
+
+@contextmanager
+def one_upload_at_a_time(audit_id: str) -> Iterator[None]:
+    """Refuse a second upload for the same audit, so that parallel uploads cannot pass the file limit together."""
+    with _uploading_lock:
+        if audit_id in _uploading:
+            raise HTTPException(
+                status_code=409, detail="Your files are still uploading. Wait until the upload is complete."
+            )
+        _uploading.add(audit_id)
     try:
-        repository.get_building(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        yield
+    finally:
+        with _uploading_lock:
+            _uploading.discard(audit_id)
+
+
+# Not "async": the copy to Supabase can take a minute, and an async route would stop all other visitors for that time.
+@audit_router.post("/files")
+def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> dict[str, object]:
+    with one_upload_at_a_time(audit_id):
+        return save_uploads(audit_id, files)
+
+
+def save_uploads(audit_id: str, files: list[UploadFile]) -> dict[str, object]:
+    repository.get_building(audit_id)
     if len(repository.list_documents(audit_id)) + len(files) > settings.max_files_per_audit:
         raise HTTPException(
             status_code=413, detail=f"An audit can have a maximum of {settings.max_files_per_audit} files."
@@ -142,12 +200,11 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
         if file_type is None:
             raise HTTPException(
                 status_code=415,
-                detail=f"{upload.filename} is not a PDF, PNG, JPEG or WebP file. Upload your bills in one of these formats.",
+                detail=f"{upload.filename} is not a PDF, PNG, JPEG, WebP or HEIC file. Upload your bills in one of these formats.",
             )
         file_types.append(file_type)
     uploaded = []
     for upload, file_type in zip(files, file_types):
-        # No "await" from the check to the last save, so that parallel uploads cannot pass the check together.
         content = upload.file.read()
         uploaded.append(
             repository.save_uploaded_bytes(audit_id, upload.filename or "upload.bin", file_type, content)
@@ -158,44 +215,52 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
 
 @audit_router.post("/run")
 def run_audit(audit_id: str, visitor: str | None = Depends(get_visitor)) -> dict[str, object]:
-    try:
-        repository.get_building(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if queue.is_running(audit_id):
+    repository.get_building(audit_id)
+
+    def prepare() -> None:
+        count_audit_start(visitor)
+        repository.update_status(audit_id, status="pending", stage="queued", progress=8)
+
+    if not queue.enqueue(audit_id, lambda: pipeline.run(audit_id), prepare):
         return {"audit_id": audit_id, "status": "running"}
-    count_audit_start(visitor)
-    repository.update_status(audit_id, status="pending", stage="queued", progress=8)
-    queue.enqueue(audit_id, lambda: pipeline.run(audit_id))
     return {"audit_id": audit_id, "status": "queued"}
 
 
 @audit_router.get("/status")
 def audit_status(audit_id: str):
-    try:
-        return repository.get_status(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return repository.get_status(audit_id)
 
 
 @audit_router.get("/results")
 def audit_results(audit_id: str):
+    return repository.get_results(audit_id)
+
+
+@audit_router.delete("", status_code=204)
+def delete_audit(audit_id: str) -> None:
+    status = repository.get_status(audit_id)
+    if queue.is_running(audit_id) or status.status == "running" or status.stage == "queued":
+        raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then delete it.")
     try:
-        return repository.get_results(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        # An upload that continues after the deletion would leave a bill that no audit owns.
+        with one_upload_at_a_time(audit_id):
+            repository.delete_audit(audit_id)
+    except (OSError, RuntimeError) as exc:
+        logger.exception("Audit %s could not be deleted", audit_id)
+        raise HTTPException(status_code=503, detail="The audit could not be deleted. Try again in a few minutes.") from exc
 
 
 @audit_router.post("/readings/review")
 def review_readings(audit_id: str, payload: ReviewReadingsRequest, visitor: str | None = Depends(get_visitor)):
-    try:
-        repository.get_building(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    count_audit_start(visitor)
-    repository.save_normalized_readings(audit_id, payload.readings)
-    repository.update_status(audit_id, status="pending", stage="queued", progress=12)
-    queue.enqueue(audit_id, lambda: pipeline.rerun_from_review(audit_id))
+    repository.get_building(audit_id)
+
+    def prepare() -> None:
+        count_audit_start(visitor)
+        repository.save_normalized_readings(audit_id, payload.readings)
+        repository.update_status(audit_id, status="pending", stage="queued", progress=12)
+
+    if not queue.enqueue(audit_id, lambda: pipeline.rerun_from_review(audit_id), prepare):
+        raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then send the corrections.")
     return {"audit_id": audit_id, "status": "queued", "review_count": len(payload.readings)}
 
 

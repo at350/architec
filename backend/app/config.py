@@ -76,6 +76,9 @@ class Settings:
     ocr_model: str = os.getenv("ARCHITEC_OCR_MODEL", "gemini-3.8-flash")
     reasoning_model: str = os.getenv("ARCHITEC_REASONING_MODEL", "gemini-3.8-flash")
     max_workers: int = int(os.getenv("ARCHITEC_MAX_WORKERS", "2"))
+    log_level: str = os.getenv("ARCHITEC_LOG_LEVEL", "INFO").upper()
+    # The access cookie of the visitor lasts for the same time (src/lib/audit-access.ts). 0 keeps all audits.
+    keep_audits_days: int = int(os.getenv("ARCHITEC_KEEP_AUDITS_DAYS", "30"))
     max_files_per_audit: int = int(os.getenv("ARCHITEC_MAX_FILES_PER_AUDIT", "24"))
     max_file_mb: int = int(os.getenv("ARCHITEC_MAX_FILE_MB", "10"))
     # Limits for each visitor in 24 hours. 0 means no limit.
