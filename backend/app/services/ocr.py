@@ -6,19 +6,21 @@ import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib import error, request
 import zlib
 
+from ..ai_budget import AIBudget, AIBudgetReached
 from ..config import settings
 from ..schemas import OCRDocumentResult, OCRReading, UploadedDocument
+from .gemini_client import generate_content, generation_config, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 from .ai_readings import parse_ai_readings
 
 
 class OCRService:
-    def __init__(self, gemini_api_key: str, model: str) -> None:
+    def __init__(self, gemini_api_key: str, model: str, budget: AIBudget | None = None) -> None:
         self.gemini_api_key = gemini_api_key
+        self.budget = budget
         self.model = model
 
     def extract(self, document: UploadedDocument) -> OCRDocumentResult:
@@ -35,6 +37,9 @@ class OCRService:
         if self.gemini_api_key:
             try:
                 return self._extract_with_gemini(document)
+            except AIBudgetReached:
+                # Without this bill the results are wrong, so the audit must stop and give the reason.
+                raise
             except Exception as exc:
                 fallback = self._fallback_extract(document)
                 fallback.notes.append(f"Gemini OCR failed: {exc}")
@@ -78,7 +83,7 @@ class OCRService:
                         ]
                     }
                 ],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+                "generationConfig": generation_config(json_answer=True),
             }
             log_gemini_event(
                 operation,
@@ -91,22 +96,12 @@ class OCRService:
                 generation_config=payload["generationConfig"],
                 system_prompt_preview=payload["contents"][0]["parts"][0]["text"][:400],
             )
-            req = request.Request(
-                url=f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.gemini_api_key}",
-                method="POST",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+            parsed = generate_content(
+                api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload, budget=self.budget
             )
-            try:
-                with request.urlopen(req, timeout=90) as response:
-                    parsed = json.loads(response.read().decode("utf-8"))
-            except error.HTTPError as exc:
-                body = exc.read().decode("utf-8", errors="replace")
-                log_gemini_event(operation, "http_error", model=self.model, status=exc.code, body_preview=body[:1200])
-                raise RuntimeError(body) from exc
 
             usage = parsed.get("usageMetadata")
-            content = parsed["candidates"][0]["content"]["parts"][0]["text"]
+            content = response_text(parsed)
             log_gemini_event(
                 operation,
                 "response_raw",
