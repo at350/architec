@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 import zlib
@@ -63,7 +64,7 @@ class OCRService:
                                     "You are an OCR extractor for commercial utility bills. "
                                     "Return strict JSON with keys document_confidence, notes, readings. "
                                     "Each reading must contain month, kwh, therms, peak_kw, cost, confidence, source_pages, extraction_notes. "
-                                    "Normalize billing month to YYYY-MM using the end date of the billing period."
+                                    "Give the billing month as YYYY-MM. Use the month that contains the middle day of the billing period."
                                 )
                             },
                             {
@@ -327,12 +328,20 @@ def _extract_label_value_pairs(strings: list[str]) -> dict[str, str]:
 
 
 def _parse_billing_month(period_text: str) -> str | None:
-    matches = re.findall(r"(\d{2}/\d{2}/\d{4})", period_text)
-    if not matches:
+    """Return the month that has most of the billing period.
+
+    The end date is not sufficient: a period from 5 January to 3 February is January energy use.
+    """
+    dates = []
+    for value in re.findall(r"\d{2}/\d{2}/\d{4}", period_text):
+        try:
+            dates.append(datetime.strptime(value, "%m/%d/%Y"))
+        except ValueError:
+            continue
+    if not dates:
         return None
-    end_date = matches[-1]
-    month, _day, year = end_date.split("/")
-    return f"{year}-{month}"
+    middle = dates[0] + (dates[-1] - dates[0]) / 2
+    return middle.strftime("%Y-%m")
 
 
 def _parse_month_name(month_text: str, default_year: int) -> str | None:
