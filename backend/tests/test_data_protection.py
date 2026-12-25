@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import main
 from backend.app.db import connect, init_db
-from backend.app.repository import AuditRepository
+from backend.app.repository import AuditNotFound, AuditRepository
 from backend.app.storage import DocumentStorageService
 
 BUILDING = {
@@ -82,6 +82,15 @@ class AuditAccessTest(unittest.TestCase):
         known = self.client.get(f"/audits/{audit_id}/status", headers=headers)
         unknown = self.client.get(f"/audits/{uuid.uuid4()}/status", headers=headers)
         self.assertEqual((known.status_code, known.json()), (unknown.status_code, unknown.json()))
+
+    def test_errors_do_not_show_internal_text(self) -> None:
+        audit_id, headers = self.create()
+        response = self.client.get(f"/audits/{audit_id}/results", headers=headers)
+        self.assertEqual((response.status_code, response.json()), (404, {"detail": "This audit has no results yet."}))
+        # The audit can disappear after the access check.
+        with mock.patch.object(self.repository, "get_status", side_effect=AuditNotFound(audit_id)):
+            response = self.client.get(f"/audits/{audit_id}/status", headers=headers)
+        self.assertEqual((response.status_code, response.json()), (404, {"detail": "This audit does not exist."}))
 
     def test_token_is_not_stored_in_clear_text(self) -> None:
         _, headers = self.create()

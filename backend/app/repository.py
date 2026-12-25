@@ -37,6 +37,14 @@ INTERRUPTED_AFTER = timedelta(seconds=90)
 INTERRUPTED_MESSAGE = "The server restarted and stopped this audit. Start the audit again."
 
 
+class AuditNotFound(KeyError):
+    pass
+
+
+class ResultsNotReady(KeyError):
+    pass
+
+
 def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -134,7 +142,7 @@ class AuditRepository:
             (audit_id,),
         ).fetchone()
         if row is None:
-            raise KeyError(f"Unknown audit_id {audit_id}")
+            raise AuditNotFound(audit_id)
         return BuildingProfile.model_validate_json(row["payload_json"])
 
     def update_status(
@@ -150,7 +158,7 @@ class AuditRepository:
     ) -> None:
         current = self.conn.execute("SELECT warnings_json, metadata_json FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
         if current is None:
-            raise KeyError(f"Unknown audit_id {audit_id}")
+            raise AuditNotFound(audit_id)
         merged_warnings = warnings if warnings is not None else json.loads(current["warnings_json"])
         merged_metadata = metadata if metadata is not None else json.loads(current["metadata_json"])
         self.conn.execute(
@@ -185,7 +193,7 @@ class AuditRepository:
     def _read_status(self, audit_id: str) -> AuditStatusResponse:
         row = self.conn.execute("SELECT * FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
         if row is None:
-            raise KeyError(f"Unknown audit_id {audit_id}")
+            raise AuditNotFound(audit_id)
         return AuditStatusResponse(
             audit_id=audit_id,
             status=row["status"],
@@ -295,7 +303,7 @@ class AuditRepository:
     def get_results(self, audit_id: str) -> AuditResultsResponse:
         audit = self.conn.execute("SELECT * FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
         if audit is None:
-            raise KeyError(f"Unknown audit_id {audit_id}")
+            raise AuditNotFound(audit_id)
 
         def fetch_many(table: str, model: Any, order_by: str = "created_at ASC") -> list[Any]:
             rows = self.conn.execute(f"SELECT payload_json FROM {table} WHERE audit_id = ? ORDER BY {order_by}", (audit_id,)).fetchall()
@@ -305,7 +313,7 @@ class AuditRepository:
         analysis_row = self.conn.execute("SELECT payload_json FROM analytics_output WHERE audit_id = ?", (audit_id,)).fetchone()
         report_row = self.conn.execute("SELECT payload_json FROM audit_report WHERE audit_id = ?", (audit_id,)).fetchone()
         if not peer_row or not analysis_row or not report_row:
-            raise KeyError(f"Results not ready for audit_id {audit_id}")
+            raise ResultsNotReady(audit_id)
 
         return AuditResultsResponse(
             audit_id=audit_id,
