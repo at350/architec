@@ -87,7 +87,7 @@ class AuditAccessTest(unittest.TestCase):
     def test_token_is_not_stored_in_clear_text(self) -> None:
         _, headers = self.create()
         token = headers["Authorization"].removeprefix("Bearer ")
-        self.assertNotIn(token, "\n".join(self.repository.conn.iterdump()))
+        self.assertNotIn(token.encode(), (self.root / "test.db").read_bytes())
 
     def test_upload_stays_in_the_audit_directory_and_hides_its_location(self) -> None:
         audit_id, headers = self.create()
