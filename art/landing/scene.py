@@ -221,13 +221,23 @@ def room(name, color, lit=0.42, power=1.0, floor=False):
 def light(name, color, strength, heat=0.8, random_lit=None):
     if THERMAL:
         return temperature(name, lambda n: n.add(heat, 0.0))
-    if XRAY and name != "system":
+    if XRAY:
         return clear(name, 0.012)
     nodes = Nodes(name)
     value = strength
     if random_lit is not None:
         value = nodes.times(nodes.math("LESS_THAN", nodes.random(), random_lit), strength)
     return nodes.finish(nodes.node("ShaderNodeEmission", {"Color": (*color, 1), "Strength": value}))
+
+
+def glowing(name, color):
+    """A system that glows. The top is bright and the sides are darker, so its shape is easy to see."""
+    nodes = Nodes(name)
+    x, y, z = nodes.split(nodes.node("ShaderNodeNewGeometry").outputs["Normal"])
+    top = nodes.times(nodes.math("MAXIMUM", z, 0.0), 0.75)
+    side = nodes.times(nodes.math("ABSOLUTE", x), 0.2)
+    strength = nodes.add(top, side, 0.16)
+    return nodes.finish(nodes.node("ShaderNodeEmission", {"Color": (*color, 1), "Strength": strength}))
 
 
 # ── Shapes ───────────────────────────────────────────────────────────────────
@@ -594,7 +604,7 @@ def far_city(count, seed, near, far, spread, tall):
 
 
 def systems(kind, spot, width, depth, floors, base):
-    hot = light("system", (1.0, 0.16, 0.012), 1.5)
+    hot = glowing("system", (1.0, 0.16, 0.012))
     parts = Shape("system")
     height = base + floors * FLOOR
     if kind == "air":
@@ -821,7 +831,8 @@ cycles.adaptive_threshold = 0.02
 cycles.max_bounces = 6
 cycles.diffuse_bounces = 2
 cycles.glossy_bounces = 3
-cycles.transparent_max_bounces = 12
+# A line of sight through the clear building goes through many walls and floors.
+cycles.transparent_max_bounces = 96 if XRAY else 12
 cycles.sample_clamp_indirect = 4
 wide, tall = (int(value) for value in args.size.split("x"))
 scene.render.resolution_x, scene.render.resolution_y = wide, tall

@@ -17,4 +17,4 @@ done
 $P art/landing/finish.py $R public/landing
 ```
 
-This takes approximately 40 minutes on four processor cores.
+This takes approximately one hour on four processor cores.
