@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from backend.app.analytics.climate import nearest_climate_normals
+from backend.app.analytics.climate import nearest_climate_normals, nearest_climate_zone
 from backend.app.services.weather import WeatherService
 from backend.tests.factories import make_building
 
@@ -32,6 +32,24 @@ class ClimateNormalsTests(unittest.TestCase):
         january = WeatherService().build_monthly_features(make_building(), ["2025-01"])[0]
         self.assertEqual(january.source, "climate_normals")
         self.assertLess(january.avg_temp_f, 32)
+
+
+class ClimateZoneTests(unittest.TestCase):
+    def test_zones_of_known_cities(self):
+        cities = {
+            "Chicago": (41.88, -87.63, "5A"),
+            "Phoenix": (33.45, -112.07, "2B"),
+            "Seattle": (47.61, -122.33, "4C"),
+            "San Francisco": (37.77, -122.42, "3C"),
+            "Denver": (39.74, -104.99, "5B"),
+            "Miami": (25.77, -80.19, "1A"),
+            "Minneapolis": (44.98, -93.27, "6A"),
+            "Anchorage": (61.22, -149.9, "7"),
+            "Fairbanks": (64.84, -147.72, "8"),
+        }
+        for city, (lat, lng, zone) in cities.items():
+            with self.subTest(city=city):
+                self.assertEqual(nearest_climate_zone(lat, lng), zone)
 
 
 if __name__ == "__main__":
