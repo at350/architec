@@ -46,6 +46,7 @@ class FullAuditTests(unittest.TestCase):
     def setUpClass(cls):
         repository = MagicMock()
         repository.get_building.return_value = make_building(squareFeet=100000)
+        repository.storage_service.restore_file.side_effect = lambda document: document
         with tempfile.TemporaryDirectory() as folder:
             repository.list_documents.return_value = [cls.save_bill(Path(folder), bill) for bill in BILLS]
             AuditPipeline(
