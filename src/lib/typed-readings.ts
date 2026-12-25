@@ -76,3 +76,42 @@ export function readTypedMonths(
   }
   return { readings, message, invalidFields };
 }
+
+/** The readings of an audit as text to correct. Includes the empty months of the latest year. */
+export function toTypedMonths(readings: UtilityReading[]): { months: string[]; values: Record<string, TypedMonth> } {
+  const values = Object.fromEntries(
+    readings.map(({ month, kwh, therms, cost }) => [
+      month,
+      { kwh: kwh ? String(kwh) : "", therms: therms ? String(therms) : "", cost: cost ? String(cost) : "" },
+    ]),
+  );
+  const billed = Object.keys(values).sort();
+  const months = billed.length > 0 ? [...new Set([...billed, ...yearEndingWith(billed[billed.length - 1])])].sort() : [];
+  return { months, values };
+}
+
+/** A reading as the backend saved it, with values that the table does not show. */
+interface SavedReading extends UtilityReading {
+  other_fuels?: Record<string, number>;
+  electric_cost?: number | null;
+  gas_cost?: number | null;
+}
+
+/** The saved reading of a month with the numbers of the visitor, in the format of the backend. */
+export function correctReading(saved: SavedReading | undefined, { month, kwh, therms, cost }: UtilityReading): Partial<SavedReading> {
+  // The visitor checked these numbers.
+  const corrected = { ...saved, month, kwh, therms, cost, confidence: 1 };
+  if (saved && saved.kwh === kwh && saved.therms === therms && saved.cost === cost) {
+    return corrected;
+  }
+  // `therms` is the total of all fuels. Oil, propane and steam keep their part of the new total.
+  const scale = saved && saved.therms > 0 ? therms / saved.therms : 0;
+  const otherFuels = Object.entries(saved?.other_fuels ?? {}).map(([fuel, amount]) => [fuel, amount * scale]);
+  return {
+    ...corrected,
+    other_fuels: Object.fromEntries(scale > 0 ? otherFuels : []),
+    // The bills gave these two parts of the cost. They do not agree with the new numbers.
+    electric_cost: null,
+    gas_cost: null,
+  };
+}
