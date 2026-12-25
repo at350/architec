@@ -6,7 +6,7 @@ from datetime import date, datetime
 from math import cos, radians
 from urllib import error, parse, request
 
-from ..analytics.climate import distance_km, nearest_climate_normals
+from ..analytics.climate import distance_km, nearest_climate_normals, nearest_climate_zone
 from ..config import settings
 from ..schemas import BuildingProfile, WeatherMonthFeature
 from .weather_fixtures import save_fixture, try_load_fixture_by_month
@@ -23,16 +23,7 @@ class WeatherService:
         self.noaa_api_token = noaa_api_token
 
     def derive_climate_zone(self, building: BuildingProfile) -> str:
-        lat = building.lat
-        if lat >= 45:
-            return "6A"
-        if lat >= 40:
-            return "5A"
-        if lat >= 36:
-            return "4A"
-        if lat >= 32:
-            return "3A"
-        return "2A"
+        return nearest_climate_zone(building.lat, building.lng)
 
     def build_monthly_features(self, building: BuildingProfile, months: list[str]) -> list[WeatherMonthFeature]:
         requested_months = sorted(set(months))
