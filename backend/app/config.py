@@ -47,6 +47,8 @@ def _env_bool(name: str, default: bool) -> bool:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "AuditAI Backend"
+    # A Postgres URL. Empty means the SQLite file at database_path.
+    database_url: str = os.getenv("DATABASE_URL", "")
     database_path: Path = DATA_DIR / "auditai.db"
     upload_dir: Path = UPLOAD_DIR
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")

@@ -4,20 +4,10 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Map, { Marker } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
-import {
-  Building2,
-  CheckCircle2,
-  FileBox,
-  MapPin,
-  Search,
-  Settings2,
-  Sparkles,
-  Zap,
-} from "lucide-react";
+import { Check } from "lucide-react";
 
 import { useAudit } from "@/context/AuditContext";
 import { FileUpload } from "@/components/ui/FileUpload";
-import { GlassCard } from "@/components/ui/GlassCard";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
@@ -25,12 +15,7 @@ import { waitForAudit } from "@/lib/audit-polling";
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
-const steps = [
-  { id: "location", label: "Location", icon: MapPin },
-  { id: "details", label: "Profile", icon: Building2 },
-  { id: "systems", label: "Systems", icon: Settings2 },
-  { id: "files", label: "Bills", icon: FileBox },
-];
+const steps = ["Building", "Details", "Systems", "Bills"];
 
 const buildingTypes = [
   { value: "office", label: "Office" },
@@ -87,22 +72,17 @@ function getLocationProfilePreset(feature: LocationSuggestion): Partial<Building
   return {};
 }
 
-function getMissingProfileFields(buildingInfo: BuildingInfo): string[] {
+/** What the visitor must still fill in, for each step. An empty list means that the step is complete. */
+function getMissingFields(buildingInfo: BuildingInfo, step: number): string[] {
   const missing: string[] = [];
-  if (!buildingInfo.address.trim()) {
+  if (step === 0 && !buildingInfo.address.trim()) {
     missing.push("location");
   }
-  if (buildingInfo.squareFeet <= 0) {
-    missing.push("gross floor area");
-  }
-  if (buildingInfo.yearBuilt < 1800) {
-    missing.push("year built");
-  }
-  if (buildingInfo.floors <= 0) {
-    missing.push("floor count");
-  }
-  if (buildingInfo.operatingHours <= 0) {
-    missing.push("weekly operating hours");
+  if (step === 1) {
+    if (buildingInfo.squareFeet <= 0) missing.push("floor area");
+    if (buildingInfo.yearBuilt < 1800) missing.push("year of construction");
+    if (buildingInfo.floors <= 0) missing.push("number of floors");
+    if (buildingInfo.operatingHours <= 0) missing.push("opening hours");
   }
   return missing;
 }
@@ -120,7 +100,9 @@ export default function AuditWizard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
+  const [showStepError, setShowStepError] = useState(false);
   const skipNextAutocompleteRef = useRef(false);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const stageToIndex: Record<AuditStatus["stage"], number> = {
     created: 0,
@@ -184,7 +166,7 @@ export default function AuditWizard() {
         setIsSearchingLocation(true);
         const features = await searchLocations(query, controller.signal);
         setLocationSuggestions(features);
-        setLocationError(features.length === 0 ? "No matching addresses found yet. Try a full street address." : "");
+        setLocationError(features.length === 0 ? "No address found. Type the street number, the street, and the city." : "");
       } catch (error) {
         if (controller.signal.aborted) {
           return;
@@ -224,8 +206,8 @@ export default function AuditWizard() {
       setLocationSuggestions(features);
       setLocationError(
         features.length > 1
-          ? "Select the exact property from the list below."
-          : "No matching addresses found. Try a street number, city, and state.",
+          ? "Select your building in the list."
+          : "No address found. Type the street number, the street, and the city.",
       );
     } catch (error) {
       setLocationError(error instanceof Error ? error.message : "Location search failed");
@@ -235,14 +217,14 @@ export default function AuditWizard() {
   };
 
   const runFullAnalysis = async () => {
-    const missingProfileFields = getMissingProfileFields(buildingInfo);
-    if (missingProfileFields.length > 0) {
-      setAnalysisError(`Confirm the ${missingProfileFields.join(", ")} before running the audit.`);
+    const missing = steps.flatMap((_, step) => getMissingFields(buildingInfo, step));
+    if (missing.length > 0) {
+      setAnalysisError(`Add the ${missing.join(", ")} before you run the audit.`);
       return;
     }
 
     if (files.length === 0) {
-      setAnalysisError("Upload a minimum of one utility bill before running the audit.");
+      setAnalysisError("Upload one utility bill or more before you run the audit.");
       return;
     }
 
@@ -313,477 +295,397 @@ export default function AuditWizard() {
     }
   };
 
+  const goToStep = (step: number) => {
+    setShowStepError(false);
+    setActiveStep(step);
+    // Moves the keyboard and the screen reader to the new step.
+    requestAnimationFrame(() => stepHeadingRef.current?.focus());
+  };
+
+  // The message goes away by itself when the visitor fills in the field.
+  const missingNow = getMissingFields(buildingInfo, activeStep);
+  const showInvalid = (field: string) => showStepError && missingNow.includes(field);
+  const stepError =
+    !showStepError || missingNow.length === 0
+      ? ""
+      : activeStep === 0
+        ? "Search for your building and select it in the list."
+        : `Add the ${missingNow.join(", ")}.`;
+
+  const continueToNextStep = () => {
+    if (missingNow.length > 0) {
+      setShowStepError(true);
+      return;
+    }
+    goToStep(activeStep + 1);
+  };
+
   if (isSubmitting) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-6 pb-16 pt-32">
-        <GlassCard strong className="w-full max-w-3xl rounded-[2rem] p-8 sm:p-10">
-          <div className="text-center">
-            <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[1.6rem] bg-[var(--accent-blue-dim)] text-mid-navy">
-              <Sparkles className="h-8 w-8" />
-            </div>
-            <span className="eyebrow">Running audit</span>
-            <h1 className="mt-4 font-heading text-[2.4rem] font-extrabold tracking-[-0.05em] text-navy">
-              Analyzing your building.
-            </h1>
-            <p className="mx-auto mt-4 max-w-2xl text-[1rem] leading-7 text-[var(--text-secondary)]">
-              We&apos;re parsing bills, normalizing weather, checking anomalies, and drafting the report.
-            </p>
-            {analysisError && <p className="mt-5 text-sm text-[var(--accent-red)]">{analysisError}</p>}
-          </div>
-
-          <div className="mt-10">
-            <LoadingPipeline
-              activeStageIdx={analysisStage}
-              stages={[
-                "Creating your audit workspace",
-                "Parsing uploaded utility bills",
-                "Running weather and benchmark analysis",
-                "Drafting recommendations and report",
-                "Packaging the results dashboard",
-              ]}
-            />
-          </div>
-        </GlassCard>
-      </div>
+      <main className="mx-auto max-w-2xl px-5 py-16 sm:px-8 lg:py-24">
+        <h1 className="title">Your audit is running</h1>
+        <p className="mt-4 text-lg text-body">This can take a few minutes. Keep this page open.</p>
+        <div className="mt-12">
+          <LoadingPipeline
+            activeStageIdx={analysisStage}
+            stages={[
+              "Create the audit",
+              "Read the bills",
+              "Compare with the weather and with similar buildings",
+              "Find upgrades and write the report",
+              "Open the results",
+            ]}
+          />
+        </div>
+      </main>
     );
   }
 
+  const stepTitles = ["Where is the building?", "Describe the building", "What systems does it have?", "Add your utility bills"];
+  const labelFor = (options: Array<{ value: string; label: string }>, value: string) =>
+    options.find((option) => option.value === value)?.label;
+
   return (
-    <div className="min-h-screen px-6 pb-20 pt-32">
-      <div className="mx-auto max-w-6xl">
-        <div className="text-center">
-          <span className="eyebrow">Step 01 · Upload</span>
-          <h1 className="section-title mt-4 text-navy">
-            Tell us your
-            <span className="block text-mid-navy">building.</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-3xl text-[1rem] leading-8 text-[var(--text-secondary)]">
-            Build the baseline profile, upload the past year of utility bills, and let the pipeline generate
-            the audit.
-          </p>
-        </div>
-
-        <div className="mt-12 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <GlassCard strong className="rounded-[2rem] p-5 sm:p-7">
-            <div className="grid gap-3 sm:grid-cols-4">
-              {steps.map((step, index) => {
-                const Icon = step.icon;
-                const isActive = activeStep === index;
-                const isComplete = activeStep > index;
-
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    onClick={() => {
-                      if (index <= activeStep) {
-                        setActiveStep(index);
-                      }
-                    }}
-                    className={[
-                      "flex items-center gap-3 rounded-[1.3rem] border px-4 py-4 text-left transition-colors",
-                      isActive ? "border-white/80 bg-white/48" : "border-white/48 bg-white/20",
-                    ].join(" ")}
-                  >
-                    <div
-                      className={[
-                        "flex h-11 w-11 items-center justify-center rounded-[1rem]",
-                        isComplete || isActive ? "bg-[var(--accent-blue-dim)] text-mid-navy" : "bg-white/52 text-[var(--text-muted)]",
-                      ].join(" ")}
-                    >
-                      {isComplete ? <CheckCircle2 className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
-                    </div>
-                    <div>
-                      <div className="font-heading text-[1rem] font-bold tracking-[-0.04em] text-navy">{step.label}</div>
-                      <div className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                        {isComplete ? "Complete" : isActive ? "Current step" : "Upcoming"}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-8">
-              {activeStep === 0 && (
-                <div className="space-y-6">
-                  <SectionHeader
-                    title="Locate the property"
-                    description="Search by address or building name. We use this to geocode the site and seed peer benchmarks."
-                  />
-
-                  <form onSubmit={handleGeocode} className="flex flex-col gap-3 sm:flex-row">
-                    <div className="relative flex-1">
-                      <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--text-muted)]" />
-                      <input
-                        type="text"
-                        value={addressSearch}
-                        onChange={(event) => {
-                          skipNextAutocompleteRef.current = false;
-                          setAddressSearch(event.target.value);
-                          if (event.target.value.trim().length < 3) {
-                            setLocationSuggestions([]);
-                            setIsSearchingLocation(false);
-                          }
-                          if (locationError) {
-                            setLocationError("");
-                          }
-                        }}
-                        placeholder="Technological Institute, Northwestern University"
-                        className="h-14 w-full rounded-full border border-white/70 bg-white/50 pl-12 pr-5 text-[0.98rem] text-navy outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-white"
-                      />
-                    </div>
-                    <button type="submit" className="btn-primary min-w-[11rem]">
-                      {isSearchingLocation ? "Searching..." : "Find building"}
-                    </button>
-                  </form>
-
-                  {(isSearchingLocation || locationSuggestions.length > 0) && (
-                    <div className="overflow-hidden rounded-[1.6rem] border border-white/65 bg-white/36">
-                      {isSearchingLocation && locationSuggestions.length === 0 ? (
-                        <div className="px-5 py-4 text-sm text-[var(--text-muted)]">Looking up matching properties...</div>
-                      ) : (
-                        <ul className="divide-y divide-white/50">
-                          {locationSuggestions.map((feature, index) => (
-                            <li key={`${feature.id}-${index}`}>
-                              <button
-                                type="button"
-                                onClick={() => selectLocation(feature)}
-                                className="w-full px-5 py-4 text-left transition-colors hover:bg-white/32"
-                              >
-                                <div className="flex items-start justify-between gap-4">
-                                  <div>
-                                    <div className="font-medium text-navy">{feature.full_address}</div>
-                                    {feature.place_formatted && (
-                                      <div className="mt-1 text-sm text-[var(--text-secondary)]">{feature.place_formatted}</div>
-                                    )}
-                                  </div>
-                                  <span className="rounded-full bg-[var(--accent-blue-dim)] px-3 py-1 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-mid-navy">
-                                    {feature.feature_type || "match"}
-                                  </span>
-                                </div>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-
-                  {locationError && <p className="text-sm text-[var(--accent-red)]">{locationError}</p>}
-
-                  {buildingInfo.lat !== 0 && (
-                    <div className="overflow-hidden rounded-[1.8rem] border border-white/65 bg-white/24">
-                      <div className="h-[22rem]">
-                        <Map
-                          mapboxAccessToken={MAPBOX_TOKEN}
-                          initialViewState={{
-                            longitude: buildingInfo.lng,
-                            latitude: buildingInfo.lat,
-                            zoom: 15,
-                            pitch: 42,
-                          }}
-                          mapStyle="mapbox://styles/mapbox/light-v11"
-                          attributionControl={false}
-                        >
-                          <Marker longitude={buildingInfo.lng} latitude={buildingInfo.lat} color="#1a6040" />
-                        </Map>
-                      </div>
-                      <div className="border-t border-white/55 px-5 py-4">
-                        <div className="font-heading text-[1.15rem] font-bold tracking-[-0.04em] text-navy">
-                          {buildingInfo.address}
-                        </div>
-                        <div className="mt-1 font-mono text-[0.68rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                          Location confirmed
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {activeStep === 1 && (
-                <div className="space-y-6">
-                  <SectionHeader
-                    title="Describe the building"
-                    description="These inputs help the benchmark and ECM ranking land in the right operating context."
-                  />
-
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <FormField label="Primary use type">
-                      <select
-                        value={buildingInfo.buildingType}
-                        onChange={(event) => setBuildingInfo({ buildingType: event.target.value })}
-                        className={fieldClassName}
-                      >
-                        {buildingTypes.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </FormField>
-
-                    <FormField label="Gross floor area (sq ft)">
-                      <input
-                        type="number"
-                        value={buildingInfo.squareFeet || ""}
-                        onChange={(event) => setBuildingInfo({ squareFeet: Number(event.target.value) || 0 })}
-                        className={fieldClassName}
-                        placeholder="160000"
-                      />
-                    </FormField>
-
-                    <FormField label="Year built">
-                      <input
-                        type="number"
-                        value={buildingInfo.yearBuilt || ""}
-                        onChange={(event) => setBuildingInfo({ yearBuilt: Number(event.target.value) || 0 })}
-                        className={fieldClassName}
-                        placeholder="1940"
-                      />
-                    </FormField>
-
-                    <FormField label="Floors">
-                      <input
-                        type="number"
-                        value={buildingInfo.floors || ""}
-                        onChange={(event) => setBuildingInfo({ floors: Number(event.target.value) || 0 })}
-                        className={fieldClassName}
-                        placeholder="5"
-                      />
-                    </FormField>
-
-                    <FormField label="Operating hours per week">
-                      <input
-                        type="number"
-                        value={buildingInfo.operatingHours || ""}
-                        onChange={(event) => setBuildingInfo({ operatingHours: Number(event.target.value) || 0 })}
-                        className={fieldClassName}
-                        placeholder="80"
-                      />
-                    </FormField>
-
-                    <FormField label="Typical occupancy (%)">
-                      <input
-                        type="number"
-                        value={buildingInfo.occupancy || ""}
-                        onChange={(event) => setBuildingInfo({ occupancy: Number(event.target.value) || 0 })}
-                        className={fieldClassName}
-                        placeholder="90"
-                      />
-                    </FormField>
-                  </div>
-                </div>
-              )}
-
-              {activeStep === 2 && (
-                <div className="space-y-6">
-                  <SectionHeader
-                    title="Capture the main systems"
-                    description="We use these signals to prioritize the likely drivers behind excess energy use."
-                  />
-
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <FormField label="Primary HVAC type">
-                      <select
-                        value={buildingInfo.hvacType}
-                        onChange={(event) => setBuildingInfo({ hvacType: event.target.value })}
-                        className={fieldClassName}
-                      >
-                        {hvacTypes.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </FormField>
-
-                    <FormField label="Lighting system">
-                      <select
-                        value={buildingInfo.lightingType}
-                        onChange={(event) => setBuildingInfo({ lightingType: event.target.value })}
-                        className={fieldClassName}
-                      >
-                        {lightingTypes.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </FormField>
-                  </div>
-
-                  <label className="flex cursor-pointer items-start gap-4 rounded-[1.5rem] border border-white/65 bg-white/36 px-5 py-5">
-                    <input
-                      type="checkbox"
-                      checked={buildingInfo.hasRenovations}
-                      onChange={(event) => setBuildingInfo({ hasRenovations: event.target.checked })}
-                      className="mt-1 h-5 w-5 rounded border-white/60 accent-[var(--mid-navy)]"
-                    />
-                    <div>
-                      <div className="font-heading text-[1.05rem] font-bold tracking-[-0.04em] text-navy">
-                        Major renovations in the last 5 years
-                      </div>
-                      <div className="mt-2 text-sm leading-7 text-[var(--text-secondary)]">
-                        Check this if the building has seen a major HVAC overhaul, envelope work, or significant
-                        retrofit recently.
-                      </div>
-                    </div>
-                  </label>
-                </div>
-              )}
-
-              {activeStep === 3 && (
-                <div className="space-y-6">
-                  <SectionHeader
-                    title="Upload the utility bills"
-                    description="A full year of bills gives the cleanest baseline, but you can still run the audit with fewer files."
-                  />
-
-                  <FileUpload onFilesSelected={setFiles} maxFiles={24} />
-
-                  <div className="rounded-[1.5rem] border border-white/65 bg-white/34 px-5 py-5">
-                    <div className="font-heading text-[1.05rem] font-bold tracking-[-0.04em] text-navy">Privacy notice</div>
-                    <p className="mt-2 text-sm leading-7 text-[var(--text-secondary)]">
-                      Utility files are parsed for the audit workflow only. They are not used to train public models.
-                    </p>
-                  </div>
-
-                  {analysisError && <p className="text-sm text-[var(--accent-red)]">{analysisError}</p>}
-                </div>
-              )}
-            </div>
-
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/60 pt-6">
+    <main className="mx-auto max-w-[80rem] px-5 pb-24 pt-8 sm:px-8 lg:pt-12">
+      <ol className="grid grid-cols-4 gap-2 sm:gap-4" aria-label="Steps">
+        {steps.map((step, index) => {
+          const isActive = activeStep === index;
+          const isDone = activeStep > index;
+          return (
+            <li key={step}>
               <button
                 type="button"
-                onClick={() => setActiveStep((current) => Math.max(0, current - 1))}
-                className="btn-secondary"
-                disabled={activeStep === 0}
+                onClick={() => goToStep(index)}
+                disabled={index > activeStep}
+                aria-current={isActive ? "step" : undefined}
+                className={[
+                  "flex w-full items-center gap-1.5 border-t-4 pt-3 text-left text-sm sm:text-base",
+                  isActive ? "border-heat font-semibold" : isDone ? "cursor-pointer border-ink hover:underline" : "border-line text-muted",
+                ].join(" ")}
               >
-                Back
+                {step}
+                {isDone && <Check className="h-4 w-4 shrink-0" aria-label="complete" />}
               </button>
+            </li>
+          );
+        })}
+      </ol>
 
-              {activeStep < steps.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveStep((current) => Math.min(steps.length - 1, current + 1))}
-                  className="btn-primary"
-                  disabled={
-                    (activeStep === 0 && buildingInfo.lat === 0) ||
-                    (activeStep === 1 && !buildingInfo.squareFeet) ||
-                    (activeStep === 2 && !buildingInfo.hvacType)
-                  }
-                >
-                  Continue
+      <div className="mt-12 grid items-start gap-x-20 gap-y-14 lg:mt-16 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div>
+          <h1 ref={stepHeadingRef} tabIndex={-1} className="title outline-none">
+            {stepTitles[activeStep]}
+          </h1>
+
+          {activeStep === 0 && (
+            <div className="mt-4">
+              <p className="max-w-xl text-lg text-body">
+                Type the street address or the name of the building, then select it in the list.
+              </p>
+
+              <form onSubmit={handleGeocode} className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <input
+                  type="text"
+                  value={addressSearch}
+                  onChange={(event) => {
+                    skipNextAutocompleteRef.current = false;
+                    setAddressSearch(event.target.value);
+                    if (event.target.value.trim().length < 3) {
+                      setLocationSuggestions([]);
+                      setIsSearchingLocation(false);
+                    }
+                    setLocationError("");
+                    setShowStepError(false);
+                  }}
+                  aria-label="Address or name of the building"
+                  aria-invalid={showInvalid("location")}
+                  autoComplete="off"
+                  placeholder="For example, 233 S Wacker Dr, Chicago"
+                  className="field flex-1"
+                />
+                <button type="submit" className="btn-secondary sm:w-36" disabled={isSearchingLocation}>
+                  {isSearchingLocation ? "Searching" : "Search"}
                 </button>
-              ) : (
-                <button type="button" onClick={runFullAnalysis} className="btn-primary">
-                  <Zap className="h-4 w-4" /> Run audit pipeline
-                </button>
+              </form>
+
+              {locationSuggestions.length > 0 && (
+                <ul className="panel mt-3 overflow-hidden py-1.5" aria-label="Buildings found">
+                  {locationSuggestions.map((feature, index) => (
+                    <li key={`${feature.id}-${index}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowStepError(false);
+                          selectLocation(feature);
+                        }}
+                        className="w-full cursor-pointer px-4 py-3 text-left hover:bg-page focus-visible:-outline-offset-2"
+                      >
+                        <span className="block font-semibold">{feature.name || feature.full_address}</span>
+                        <span className="block text-body">{feature.full_address}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {locationError && (
+                <p role="status" className="mt-3 text-heat-text">
+                  {locationError}
+                </p>
+              )}
+
+              {buildingInfo.lat !== 0 && (
+                <div className="panel mt-6 overflow-hidden">
+                  {MAPBOX_TOKEN && (
+                    <div className="h-80">
+                      <Map
+                        key={`${buildingInfo.lng},${buildingInfo.lat}`}
+                        mapboxAccessToken={MAPBOX_TOKEN}
+                        initialViewState={{
+                          longitude: buildingInfo.lng,
+                          latitude: buildingInfo.lat,
+                          zoom: 16,
+                          pitch: 42,
+                        }}
+                        mapStyle="mapbox://styles/mapbox/light-v11"
+                      >
+                        <Marker longitude={buildingInfo.lng} latitude={buildingInfo.lat} color="#ff5b1f" />
+                      </Map>
+                    </div>
+                  )}
+                  <p className="flex items-center gap-3 p-4">
+                    <Check className="h-5 w-5 shrink-0" aria-hidden />
+                    <span>
+                      <span className="sr-only">Selected: </span>
+                      {buildingInfo.address}
+                    </span>
+                  </p>
+                </div>
               )}
             </div>
-          </GlassCard>
+          )}
 
-          <div className="space-y-6">
-            <GlassCard className="rounded-[2rem]">
-              <div className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                Building profile
-              </div>
-              <div className="mt-4 space-y-4">
-                <SidebarValue label="Address" value={buildingInfo.address || "Waiting for a confirmed location"} />
-                <SidebarValue
-                  label="Type"
-                  value={buildingTypes.find((option) => option.value === buildingInfo.buildingType)?.label || "Office"}
-                />
-                <SidebarValue
+          {activeStep === 1 && (
+            <div className="mt-4">
+              <p className="max-w-xl text-lg text-body">An estimate is fine. You can change it later.</p>
+              <div className="mt-8 grid gap-x-6 gap-y-6 sm:grid-cols-2">
+                <FormField label="Main use">
+                  <select
+                    value={buildingInfo.buildingType}
+                    onChange={(event) => setBuildingInfo({ buildingType: event.target.value })}
+                    className="field"
+                  >
+                    {buildingTypes.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <NumberField
                   label="Floor area"
-                  value={buildingInfo.squareFeet ? `${buildingInfo.squareFeet.toLocaleString()} sq ft` : "Add profile details"}
+                  unit="square feet, all floors"
+                  value={buildingInfo.squareFeet}
+                  invalid={showInvalid("floor area")}
+                  onChange={(squareFeet) => setBuildingInfo({ squareFeet })}
                 />
-                <SidebarValue label="Year built" value={buildingInfo.yearBuilt ? String(buildingInfo.yearBuilt) : "Not set"} />
-                <SidebarValue
-                  label="HVAC"
-                  value={hvacTypes.find((option) => option.value === buildingInfo.hvacType)?.label || "Not set"}
+                <NumberField
+                  label="Year of construction"
+                  value={buildingInfo.yearBuilt}
+                  invalid={showInvalid("year of construction")}
+                  onChange={(yearBuilt) => setBuildingInfo({ yearBuilt })}
                 />
-                <SidebarValue
-                  label="Lighting"
-                  value={lightingTypes.find((option) => option.value === buildingInfo.lightingType)?.label || "Not set"}
+                <NumberField
+                  label="Number of floors"
+                  value={buildingInfo.floors}
+                  invalid={showInvalid("number of floors")}
+                  onChange={(floors) => setBuildingInfo({ floors })}
+                />
+                <NumberField
+                  label="Opening hours"
+                  unit="hours each week"
+                  max={168}
+                  value={buildingInfo.operatingHours}
+                  invalid={showInvalid("opening hours")}
+                  onChange={(operatingHours) => setBuildingInfo({ operatingHours })}
+                />
+                <NumberField
+                  label="Usual occupancy"
+                  unit="% of capacity"
+                  max={100}
+                  value={buildingInfo.occupancy}
+                  onChange={(occupancy) => setBuildingInfo({ occupancy })}
                 />
               </div>
-            </GlassCard>
+            </div>
+          )}
 
-            <GlassCard className="rounded-[2rem]">
-              <div className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                Audit checklist
+          {activeStep === 2 && (
+            <div className="mt-4">
+              <p className="max-w-xl text-lg text-body">
+                This helps to find the cause of high energy use. If you do not know the heating and cooling type, select
+                &ldquo;Not sure&rdquo;.
+              </p>
+              <div className="mt-8 grid gap-x-6 gap-y-6 sm:grid-cols-2">
+                <FormField label="Heating and cooling">
+                  <select
+                    value={buildingInfo.hvacType}
+                    onChange={(event) => setBuildingInfo({ hvacType: event.target.value })}
+                    className="field"
+                  >
+                    {hvacTypes.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label="Lighting">
+                  <select
+                    value={buildingInfo.lightingType}
+                    onChange={(event) => setBuildingInfo({ lightingType: event.target.value })}
+                    className="field"
+                  >
+                    {lightingTypes.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
               </div>
-              <div className="mt-4 space-y-3">
-                <ChecklistRow label="Property located" done={buildingInfo.lat !== 0} />
-                <ChecklistRow label="Building profile added" done={Boolean(buildingInfo.squareFeet && buildingInfo.yearBuilt)} />
-                <ChecklistRow label="Systems captured" done={Boolean(buildingInfo.hvacType && buildingInfo.lightingType)} />
-                <ChecklistRow label="Utility bills uploaded" done={files.length > 0} />
-              </div>
-            </GlassCard>
 
-            <GlassCard className="rounded-[2rem]">
-              <div className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                What the pipeline does
-              </div>
-              <div className="mt-4 space-y-3 text-sm leading-7 text-[var(--text-secondary)]">
-                <p>1. Extract meter, usage, demand, and cost data from uploaded bills.</p>
-                <p>2. Normalize the year against weather and benchmark against similar buildings.</p>
-                <p>3. Flag anomalies and rank the highest-value ECMs for the report.</p>
-              </div>
-            </GlassCard>
+              <label className="mt-8 flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={buildingInfo.hasRenovations}
+                  onChange={(event) => setBuildingInfo({ hasRenovations: event.target.checked })}
+                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--ink)]"
+                />
+                <span>
+                  <span className="font-semibold">Large renovation in the last 5 years</span>
+                  <span className="mt-1 block text-body">
+                    For example, new heating or cooling equipment, a new roof, or new windows.
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
+
+          {activeStep === 3 && (
+            <div className="mt-4">
+              <p className="mb-8 max-w-xl text-lg text-body">
+                Add electricity and gas bills. Twelve months give the best result, but you can start with fewer.
+              </p>
+              <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
+              <p className="mt-7 max-w-xl text-body">
+                Architec uses your bills only for this audit. They are not used to train public models.
+              </p>
+            </div>
+          )}
+
+          {(stepError || analysisError) && (
+            <p role="alert" className="mt-8 rounded-md bg-heat-soft px-4 py-3 text-heat-text">
+              {stepError || analysisError}
+            </p>
+          )}
+
+          <div className="mt-10 flex flex-wrap gap-3">
+            {activeStep < steps.length - 1 ? (
+              <button type="button" onClick={continueToNextStep} className="btn-primary min-w-36">
+                Continue
+              </button>
+            ) : (
+              <button type="button" onClick={runFullAnalysis} className="btn-primary min-w-36">
+                Run the audit
+              </button>
+            )}
+            {activeStep > 0 && (
+              <button type="button" onClick={() => goToStep(activeStep - 1)} className="btn-secondary">
+                Back
+              </button>
+            )}
           </div>
         </div>
+
+        {activeStep > 0 && (
+          <aside aria-labelledby="summary" className="hidden lg:block">
+            <h2 id="summary" className="font-semibold">
+              Your building
+            </h2>
+            <dl className="mt-4 space-y-4">
+              <SummaryItem label="Address" value={buildingInfo.address} />
+              <SummaryItem label="Main use" value={labelFor(buildingTypes, buildingInfo.buildingType)} />
+              <SummaryItem
+                label="Floor area"
+                value={buildingInfo.squareFeet ? `${buildingInfo.squareFeet.toLocaleString("en-US")} sq ft` : undefined}
+              />
+              <SummaryItem label="Year of construction" value={buildingInfo.yearBuilt || undefined} />
+              {activeStep > 1 && (
+                <>
+                  <SummaryItem label="Heating and cooling" value={labelFor(hvacTypes, buildingInfo.hvacType)} />
+                  <SummaryItem label="Lighting" value={labelFor(lightingTypes, buildingInfo.lightingType)} />
+                </>
+              )}
+            </dl>
+          </aside>
+        )}
       </div>
-    </div>
+    </main>
   );
 }
 
-function SectionHeader({ title, description }: { title: string; description: string }) {
-  return (
-    <div>
-      <h2 className="font-heading text-[1.8rem] font-extrabold tracking-[-0.05em] text-navy">{title}</h2>
-      <p className="mt-2 max-w-3xl text-[0.98rem] leading-8 text-[var(--text-secondary)]">{description}</p>
-    </div>
-  );
-}
-
-function FormField({ label, children }: { label: string; children: React.ReactNode }) {
+function FormField({ label, unit, children }: { label: string; unit?: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <div className="mb-2 font-mono text-[0.68rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">{label}</div>
+      <span className="mb-1.5 block font-semibold">
+        {label}
+        {unit && <span className="font-normal text-muted"> ({unit})</span>}
+      </span>
       {children}
     </label>
   );
 }
 
-function SidebarValue({ label, value }: { label: string; value: string }) {
+function NumberField({
+  label,
+  unit,
+  value,
+  max,
+  invalid,
+  onChange,
+}: {
+  label: string;
+  unit?: string;
+  value: number;
+  max?: number;
+  invalid?: boolean;
+  onChange: (value: number) => void;
+}) {
   return (
-    <div className="rounded-[1.2rem] border border-white/56 bg-white/34 px-4 py-3">
-      <div className="font-mono text-[0.64rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">{label}</div>
-      <div className="mt-2 text-sm leading-6 text-navy">{value}</div>
-    </div>
+    <FormField label={label} unit={unit}>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={max}
+        value={value || ""}
+        aria-invalid={invalid}
+        onChange={(event) => {
+          const next = Math.max(0, Number(event.target.value) || 0);
+          onChange(max === undefined ? next : Math.min(next, max));
+        }}
+        className="field tabular"
+      />
+    </FormField>
   );
 }
 
-function ChecklistRow({ label, done }: { label: string; done: boolean }) {
+function SummaryItem({ label, value }: { label: string; value: string | number | undefined }) {
   return (
-    <div className="flex items-center justify-between rounded-full border border-white/56 bg-white/30 px-4 py-3">
-      <span className="text-sm text-navy">{label}</span>
-      <span
-        className={[
-          "inline-flex items-center rounded-full px-3 py-1 font-mono text-[0.62rem] uppercase tracking-[0.16em]",
-          done ? "bg-[var(--accent-green-dim)] text-success" : "bg-white/55 text-[var(--text-muted)]",
-        ].join(" ")}
-      >
-        {done ? "Ready" : "Pending"}
-      </span>
+    <div>
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd>{value ?? "Not given yet"}</dd>
     </div>
   );
 }
-
-const fieldClassName =
-  "h-14 w-full rounded-[1.1rem] border border-white/70 bg-white/48 px-4 text-[0.96rem] text-navy outline-none transition-colors focus:border-white";

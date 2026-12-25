@@ -24,7 +24,7 @@ from .services.thermal import ThermalModelService
 
 app = FastAPI(title=settings.app_name)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
-conn = connect(settings.database_path)
+conn = connect(settings.database_url or settings.database_path)
 init_db(conn)
 
 storage_service = DocumentStorageService(
@@ -34,7 +34,7 @@ storage_service = DocumentStorageService(
     supabase_storage_bucket=settings.supabase_storage_bucket,
 )
 repository = AuditRepository(conn, settings.upload_dir, storage_service)
-queue = AuditJobQueue(settings.max_workers)
+queue = AuditJobQueue(settings.max_workers, on_heartbeat=repository.keep_alive)
 peer_data_path = Path(__file__).resolve().parents[1] / "data" / "cbecs_2018_public_use_peers.csv"
 if not peer_data_path.exists():
     peer_data_path = Path(__file__).resolve().parents[1] / "data" / "cbecs_clusters.json"

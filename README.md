@@ -71,6 +71,11 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    ```
    Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
 
+   The backend keeps audits in a SQLite file, `backend/data/auditai.db`. On a host that deletes local files at each release, use a Postgres database instead. The backend makes its tables in a schema with the name `architec`.
+   ```bash
+   DATABASE_URL=postgresql://user:password@host:5432/database
+   ```
+
 3. **Run the Application**:
    Open two terminals from the repository root:
 
@@ -105,3 +110,5 @@ npm run build
 .venv/bin/pip install -r backend/requirements-dev.txt
 npm run backend:test
 ```
+
+To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.
