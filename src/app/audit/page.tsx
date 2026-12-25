@@ -12,6 +12,7 @@ import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
+import { messageForError, requestJson, VisitorError } from "@/lib/audit-request";
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
@@ -217,51 +218,30 @@ export default function AuditWizard() {
     setAnalysisError("");
 
     try {
-      const createResponse = await fetch("/api/audits", {
+      const { audit_id: auditId } = await requestJson<{ audit_id: string }>("/api/audits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ building: buildingInfo }),
       });
-      const createData = await createResponse.json();
-      if (!createResponse.ok) {
-        throw new Error(createData.error || createData.detail || "Failed to create audit");
-      }
-
-      const auditId = createData.audit_id as string;
       setAuditId(auditId);
 
       if (files.length > 0) {
         const uploadFormData = new FormData();
         files.forEach((file) => uploadFormData.append("files", file));
         setAnalysisStage(1);
-        const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
-          method: "POST",
-          body: uploadFormData,
-        });
-        const uploadData = await uploadResponse.json();
-        if (!uploadResponse.ok) {
-          throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
-        }
+        await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
       }
 
-      const runResponse = await fetch(`/api/audits/${auditId}/run`, { method: "POST" });
-      const runData = await runResponse.json();
-      if (!runResponse.ok) {
-        throw new Error(runData.error || runData.detail || "Failed to queue audit");
-      }
+      await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
 
       for (let attempt = 0; attempt < 120; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
-        const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
-        if (!statusResponse.ok) {
-          throw new Error(statusData.detail || "Failed to fetch audit status");
-        }
+        const statusData = await requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" });
 
         setAnalysisStage(stageToIndex[statusData.stage]);
 
         if (statusData.status === "failed") {
-          throw new Error(statusData.error || "Audit analysis failed");
+          throw new VisitorError(statusData.error || "The audit stopped before it was complete.");
         }
 
         if (statusData.status === "completed" || statusData.status === "needs_review") {
@@ -269,27 +249,23 @@ export default function AuditWizard() {
         }
       }
 
-      const resultsResponse = await fetch(`/api/audits/${auditId}/results`, { cache: "no-store" });
-      const resultsData = await resultsResponse.json();
-      if (!resultsResponse.ok) {
-        throw new Error(resultsData.error || resultsData.detail || "Failed to fetch audit results");
-      }
-
-      setAuditResults(resultsData as AuditResultsBundle);
+      setAuditResults(
+        await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" }),
+      );
       setAnalysisStage(4);
 
       setTimeout(() => {
         router.push("/results");
       }, 900);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Analysis failed";
-      setAnalysisError(message);
+      setAnalysisError(messageForError(error));
       setIsSubmitting(false);
     }
   };
 
   const goToStep = (step: number) => {
     setStepError("");
+    setAnalysisError("");
     setActiveStep(step);
     // Moves the keyboard and the screen reader to the new step.
     requestAnimationFrame(() => stepHeadingRef.current?.focus());
