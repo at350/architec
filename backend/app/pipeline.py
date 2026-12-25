@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import date
-from typing import Iterable
+from typing import Callable
 
 from .analytics.annual import (
     MIN_MONTHS_FOR_WEATHER_MODEL,
@@ -75,28 +75,22 @@ class AuditPipeline:
         self.peer_service = peer_service
 
     def run(self, audit_id: str) -> None:
+        self._run(audit_id, self._read_documents)
+
+    def rerun_from_review(self, audit_id: str) -> None:
+        """Calculate the results again from the readings that the visitor corrected."""
+        self._run(audit_id, self._read_corrected_readings, reviewed=True)
+
+    def _run(
+        self,
+        audit_id: str,
+        read_bills: Callable[[str, list[str]], list[NormalizedUtilityReading]],
+        reviewed: bool = False,
+    ) -> None:
         building = self.repository.get_building(audit_id)
         warnings: list[str] = []
         try:
-            self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
-            documents = self.repository.list_documents(audit_id)
-            if not documents:
-                raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
-            raw_readings = self._extract_documents(documents, warnings)
-            self.repository.save_raw_readings(audit_id, raw_readings)
-
-            self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
-            normalized = self._normalize_readings(raw_readings, warnings)
-            if not normalized:
-                if any(self._is_image_document(document) for document in documents):
-                    raise AuditInputError(
-                        "The audit found no energy data in your images. "
-                        "Use the PDF bills from the website of your utility company."
-                    )
-                raise AuditInputError(
-                    "The audit found no energy data in your files. "
-                    "Make sure that they are electricity or gas bills, and use PDF bills from the website of your utility company."
-                )
+            normalized = read_bills(audit_id, warnings)
             self.repository.save_normalized_readings(audit_id, normalized)
 
             self.repository.update_status(audit_id, status="running", stage="weather", progress=40, warnings=warnings)
@@ -173,7 +167,7 @@ class AuditPipeline:
             )
             self.repository.save_report(audit_id, report)
 
-            needs_review = any(reading.confidence < 0.55 for reading in normalized)
+            needs_review = not reviewed and any(reading.confidence < 0.55 for reading in normalized)
             self.repository.update_status(
                 audit_id,
                 status="needs_review" if needs_review else "completed",
@@ -190,8 +184,47 @@ class AuditPipeline:
             self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
 
-    def rerun_from_review(self, audit_id: str) -> None:
-        self.run(audit_id)
+    def _read_documents(self, audit_id: str, warnings: list[str]) -> list[NormalizedUtilityReading]:
+        self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
+        documents = self.repository.list_documents(audit_id)
+        if not documents:
+            raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
+        raw_readings = self._extract_documents(documents, warnings)
+        self.repository.save_raw_readings(audit_id, raw_readings)
+
+        self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
+        normalized = self._normalize_readings(raw_readings, warnings)
+        if not normalized:
+            if any(self._is_image_document(document) for document in documents):
+                raise AuditInputError(
+                    "The audit found no energy data in your images. "
+                    "Use the PDF bills from the website of your utility company."
+                )
+            raise AuditInputError(
+                "The audit found no energy data in your files. "
+                "Make sure that they are electricity or gas bills, and use PDF bills from the website of your utility company."
+            )
+        return normalized
+
+    def _read_corrected_readings(self, audit_id: str, warnings: list[str]) -> list[NormalizedUtilityReading]:
+        self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
+        readings = self.repository.list_normalized_readings(audit_id)
+        invalid = [reading.month for reading in readings if not _is_valid_month(reading.month)]
+        if invalid:
+            raise AuditInputError(f"Correct these months, and use the format YYYY-MM: {', '.join(invalid)}.")
+        readings = [
+            reading.model_copy(update={"kwh": max(0, reading.kwh), "therms": max(0, reading.therms), "cost": max(0, reading.cost)})
+            for reading in readings
+            if reading.kwh > 0 or reading.therms > 0
+        ]
+        if not readings:
+            raise AuditInputError("Enter the electricity or gas use for a minimum of one month.")
+        by_month: dict[str, list[NormalizedUtilityReading]] = {}
+        for reading in fill_missing_costs(readings, warnings):
+            by_month.setdefault(reading.month, []).append(reading)
+        normalized = [self._merge_month(by_month[month]) for month in sorted(by_month)]
+        self._add_coverage_warnings(normalized, warnings)
+        return normalized
 
     def _extract_documents(self, documents: list[UploadedDocument], warnings: list[str]) -> list[OCRReading]:
         readings: list[OCRReading] = []
