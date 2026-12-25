@@ -29,6 +29,20 @@ from .schemas import (
 from .storage import DocumentStorageService
 
 
+# Every table with data of one audit, except audit_run.
+AUDIT_DATA_TABLES = (
+    "uploaded_document",
+    "utility_reading_raw",
+    "utility_reading_normalized",
+    "weather_monthly_features",
+    "peer_cluster_assignment",
+    "analytics_output",
+    "diagnostic_hypothesis",
+    "ecm_recommendation",
+    "financial_projection",
+    "audit_report",
+)
+
 # Longer than some missed heartbeats of the job queue.
 INTERRUPTED_AFTER = timedelta(seconds=90)
 INTERRUPTED_MESSAGE = "The server restarted and stopped this audit. Start the audit again."
@@ -176,6 +190,20 @@ class AuditRepository:
         if row is None:
             raise KeyError(f"Unknown audit_id {audit_id}")
         return BuildingProfile.model_validate_json(row["payload_json"])
+
+    def delete_audit(self, audit_id: str) -> None:
+        """Delete the bills, the readings, the results and the building of an audit."""
+        # Files first. If this fails, the audit still exists and the visitor can try again.
+        object_paths = [document.storage_object_path for document in self.list_documents(audit_id)]
+        self.storage_service.delete_audit(audit_id, [path for path in object_paths if path])
+
+        row = self.conn.execute("SELECT building_id FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
+        for table in AUDIT_DATA_TABLES:
+            self.conn.execute(f"DELETE FROM {table} WHERE audit_id = ?", (audit_id,))
+        self.conn.execute("DELETE FROM audit_run WHERE audit_id = ?", (audit_id,))
+        if row is not None:
+            self.conn.execute("DELETE FROM building_profile WHERE building_id = ?", (row["building_id"],))
+        self.conn.commit()
 
     def update_status(
         self,

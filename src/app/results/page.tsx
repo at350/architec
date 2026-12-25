@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import { MonthlyEnergyChart } from "@/components/charts/MonthlyEnergyChart";
 import { PeerComparison } from "@/components/charts/PeerComparison";
+import { DeleteAudit } from "@/components/ui/DeleteAudit";
 import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
@@ -188,6 +189,8 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
           <p className="mt-4 text-body">The audit found no clear cause.</p>
         )}
       </section>
+
+      {!isDemo && audit.auditId && <DeleteAudit auditId={audit.auditId} />}
     </main>
   );
 }

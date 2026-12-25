@@ -25,6 +25,15 @@ export function saveAuditId(auditId: string, storage: Pick<Storage, "setItem"> |
   }
 }
 
+/** Forget the audit after its deletion. */
+export function forgetAuditId(storage: Pick<Storage, "removeItem"> | null = getStorage()) {
+  try {
+    storage?.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage is blocked, so there is no ID to remove.
+  }
+}
+
 /** Get the results of the audit that this browser opened last. */
 export async function loadSavedAudit(
   storage: Pick<Storage, "getItem" | "removeItem"> | null = getStorage(),

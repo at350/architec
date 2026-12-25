@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib import error, parse, request
@@ -79,6 +81,26 @@ class DocumentStorageService:
                 storage_object_path=object_path,
                 warnings=warnings,
             )
+
+    def delete_audit(self, audit_id: str, object_paths: list[str]) -> None:
+        """Delete all files of an audit. Raises if the copies in Supabase cannot be deleted."""
+        if object_paths and self.supabase_url and self.supabase_service_role_key:
+            self._delete_from_supabase(object_paths)
+        shutil.rmtree(self.upload_dir / audit_id, ignore_errors=True)
+
+    def _delete_from_supabase(self, object_paths: list[str]) -> None:
+        req = request.Request(
+            f"{self.supabase_url}/storage/v1/object/{self.supabase_storage_bucket}",
+            method="DELETE",
+            data=json.dumps({"prefixes": object_paths}).encode("utf-8"),
+            headers={
+                "apikey": self.supabase_service_role_key,
+                "Authorization": f"Bearer {self.supabase_service_role_key}",
+                "Content-Type": "application/json",
+            },
+        )
+        with request.urlopen(req, timeout=60):
+            pass
 
     def _upload_to_supabase(self, *, object_path: str, mime_type: str, content: bytes) -> None:
         encoded_path = "/".join(parse.quote(part, safe="") for part in object_path.split("/"))

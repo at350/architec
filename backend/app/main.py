@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
@@ -17,6 +18,8 @@ from .services.reasoning import ReasoningService
 from .storage import DocumentStorageService
 from .services.weather import WeatherService
 
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title=settings.app_name)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,6 +127,18 @@ def audit_results(audit_id: str):
         return repository.get_results(audit_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@audit_router.delete("", status_code=204)
+def delete_audit(audit_id: str) -> None:
+    status = repository.get_status(audit_id)
+    if queue.is_running(audit_id) or status.status == "running" or status.stage == "queued":
+        raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then delete it.")
+    try:
+        repository.delete_audit(audit_id)
+    except OSError as exc:
+        logger.exception("Audit %s could not be deleted", audit_id)
+        raise HTTPException(status_code=503, detail="The audit could not be deleted. Try again in a few minutes.") from exc
 
 
 @audit_router.post("/readings/review")
