@@ -65,7 +65,7 @@ class NoaaTests(unittest.TestCase):
         self.assertEqual((weather[0].source, weather[0].hdd), ("noaa", 35 * 31))
 
     def test_the_next_station_fills_a_gap(self):
-        noaa = FakeNoaa(stations=(STATION, {**STATION, "id": "GHCND:USW00014819", "latitude": 41.99, "longitude": -88.5}))
+        noaa = FakeNoaa(stations=(STATION, {**STATION, "id": "GHCND:USW00014819", "latitude": 41.99, "longitude": -88.1}))
         noaa.has_day = lambda station, day: day.month == 1 or station.endswith("14819")
         weather = monthly_weather(noaa, ["2025-01", "2025-02"])
         self.assertEqual(
