@@ -81,6 +81,8 @@ class OCRReading(BaseModel):
     therms: float = 0
     peak_kw: float | None = None
     cost: float = 0
+    electric_cost: float | None = None
+    gas_cost: float | None = None
     confidence: float = Field(default=0.5, ge=0, le=1)
     source_document_id: str
     source_pages: list[int] = Field(default_factory=list)
@@ -102,6 +104,8 @@ class NormalizedUtilityReading(BaseModel):
     therms: float = 0
     peak_kw: float | None = None
     cost: float = 0
+    electric_cost: float | None = None
+    gas_cost: float | None = None
     confidence: float = Field(default=0.5, ge=0, le=1)
     warnings: list[str] = Field(default_factory=list)
     source_document_ids: list[str] = Field(default_factory=list)
@@ -191,6 +195,8 @@ class AnalysisResults(BaseModel):
     gridRegion: str | None = None
     anomalyCount: int
     prism: PrismFit
+    # Price of electricity divided by the price of gas, for the same energy.
+    electricGasPriceRatio: float = 4.0
 
 
 class DiagnosticHypothesis(BaseModel):
