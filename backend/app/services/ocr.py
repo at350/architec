@@ -13,6 +13,7 @@ from ..config import settings
 from ..schemas import OCRDocumentResult, OCRReading, UploadedDocument
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
+from .ai_readings import parse_ai_readings
 
 
 class OCRService:
@@ -127,36 +128,22 @@ class OCRService:
                 },
                 response_text=content,
             )
-        result = json.loads(content)
-        readings = [
-            OCRReading(
-                month=reading["month"],
-                kwh=float(reading.get("kwh") or 0),
-                therms=float(reading.get("therms") or 0),
-                peak_kw=float(reading["peak_kw"]) if reading.get("peak_kw") is not None else None,
-                cost=float(reading.get("cost") or 0),
-                confidence=float(reading.get("confidence") or result.get("document_confidence") or 0.75),
-                source_document_id=document.document_id,
-                source_pages=[int(page) for page in reading.get("source_pages", [])],
-                extraction_notes=reading.get("extraction_notes", []),
-            )
-            for reading in result.get("readings", [])
-        ]
+        readings, notes, confidence = parse_ai_readings(json.loads(content), document.document_id)
         log_gemini_event(
             "ocr.extract",
             "response_parsed",
             model=self.model,
             document_id=document.document_id,
             readings_count=len(readings),
-            document_confidence=result.get("document_confidence"),
-            notes=result.get("notes"),
+            document_confidence=confidence,
+            notes=notes,
         )
         return OCRDocumentResult(
             document_id=document.document_id,
             filename=document.filename,
-            overall_confidence=float(result.get("document_confidence", 0.75)),
+            overall_confidence=confidence,
             readings=readings,
-            notes=result.get("notes", []),
+            notes=notes,
             provider="gemini",
         )
 
