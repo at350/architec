@@ -23,7 +23,7 @@ from .services.thermal import ThermalModelService
 
 app = FastAPI(title=settings.app_name)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
-conn = connect(settings.database_path)
+conn = connect(settings.database_url or settings.database_path)
 init_db(conn)
 
 storage_service = DocumentStorageService(
