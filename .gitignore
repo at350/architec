@@ -29,6 +29,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+*.log
 
 # env files (can opt-in for committing if needed)
 .env*
@@ -55,6 +56,3 @@ next-env.d.ts
 # peer benchmark data that the backend needs at startup
 !/backend/data/cbecs_2018_public_use_peers.csv
 !/backend/data/cbecs_clusters.json
-
-# logs
-*.log
