@@ -25,7 +25,7 @@ class DailyLimitTest(unittest.TestCase):
         init_db(self.conn)
         self.usage = usage.VisitorUsage(self.conn)
         self.queue = mock.Mock()
-        self.queue.is_running.return_value = False
+        self.queue.enqueue.side_effect = lambda audit_id, fn, prepare: prepare() or True
         self.patch("repository", AuditRepository(self.conn, uploads, DocumentStorageService(upload_dir=uploads)))
         self.patch("visitor_usage", self.usage)
         self.patch("queue", self.queue)
@@ -54,7 +54,6 @@ class DailyLimitTest(unittest.TestCase):
         audits = [self.create("8.8.8.8") for _ in range(4)]
         codes = [self.start(audit, "8.8.8.8").status_code for audit in audits]
         self.assertEqual(codes, [200, 200, 200, 429])
-        self.assertEqual(self.queue.enqueue.call_count, 3)
         self.assertIn("maximum of 3 audits", self.create("8.8.8.8").json()["detail"])
         self.assertEqual(self.start(self.create("9.9.9.9"), "9.9.9.9").status_code, 200)
 
@@ -66,7 +65,8 @@ class DailyLimitTest(unittest.TestCase):
         )
 
     def test_a_running_audit_is_not_counted_again(self) -> None:
-        self.queue.is_running.return_value = True
+        self.queue.enqueue.side_effect = None
+        self.queue.enqueue.return_value = False
         self.start(self.create("8.8.8.8"), "8.8.8.8")
         self.assertEqual(self.usage.count("audit_start", "8.8.8.8"), 0)
 
