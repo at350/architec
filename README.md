@@ -117,6 +117,9 @@ npm test
 npm run build
 .venv/bin/pip install -r backend/requirements-dev.txt
 npm run backend:test
+# A full audit in a browser. It uses the last build, and no service on the internet.
+npx playwright install chromium
+npm run test:browser
 ```
 
 To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.
