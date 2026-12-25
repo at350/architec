@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 
 from ..ai_budget import AIBudget
-from ..analytics.financials import build_financial_projection
+from ..analytics.financials import build_financial_projection, midpoint_from_range
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
 from ..analytics.upgrade_costs import (
     COST_SOURCES,
@@ -34,6 +34,8 @@ from ..schemas import (
 SUMMER_MONTHS = {"06", "07", "08", "09"}
 # Measures act on the same energy use, so their savings cannot be added without a limit.
 MAX_TOTAL_SAVINGS_SHARE = 0.30
+# The longest useful life of the measures (new light fixtures). A measure with a longer payback never pays back.
+MAX_PAYBACK_YEARS = 20
 
 
 @dataclass(frozen=True)
@@ -585,6 +587,11 @@ def _build_candidate_measures(
         )
     # A measure that saves nothing, such as lighting in a building with only gas bills, is not a recommendation.
     boosted = [candidate for candidate in boosted if candidate.estimated_savings_usd > 0]
+    if boosted:
+        # Keep the best measure in all cases, so that an efficient building also gets a result.
+        shortest = min(_payback_years(candidate) for candidate in boosted)
+        limit = max(MAX_PAYBACK_YEARS, shortest)
+        boosted = [candidate for candidate in boosted if _payback_years(candidate) <= limit]
     return sorted(boosted, key=lambda candidate: (-candidate.score, -candidate.estimated_savings_usd, candidate.title))
 
 
@@ -1088,6 +1095,10 @@ def _build_recommendation_inputs(
         baseload_share=analysis.baseloadPercent / 100,
         institutional_factor=institutional_factor,
     )
+
+
+def _payback_years(candidate: CandidateMeasure) -> float:
+    return midpoint_from_range(candidate.estimated_cost_range) / candidate.estimated_savings_usd
 
 
 def _round_savings(value: float) -> float:
