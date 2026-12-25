@@ -25,7 +25,7 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
 ### Visualization & Spatial Data
 - **MapLibre GL & Three.js**: Deliver the 3D building shell and spatial rendering. The map data comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key.
-- **Google Solar API**: Provides high-fidelity solar radiance data used to generate the precision solar heatmaps on the 3D digital twin.
+- **Solar estimate**: A simple calculation from the floor area, the number of floors and the latitude. It does not use roof images.
 
 ### Infrastructure
 - **Next.js 16 (Turbopack)**: Modern, high-velocity frontend framework.
@@ -53,7 +53,7 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    GEMINI_API_KEY=your_key
    NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
    NEXT_PUBLIC_MAPBOX_TOKEN=your_token
-   # Add other keys as needed for Solar and NOAA
+   # Add other keys as needed, such as NOAA_API_TOKEN
    ```
 
    The maps need no key. To use a different map provider, or one that you host, set these addresses to MapLibre styles that use the OpenMapTiles data format:
