@@ -25,7 +25,7 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 
 ### Visualization & Spatial Data
 - **MapLibre GL & Three.js**: Deliver the 3D building shell and spatial rendering. The map data comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key.
-- **Solar estimate**: A simple calculation from the floor area, the number of floors and the latitude. It does not use roof images.
+- **Solar estimate**: A simple calculation from the floor area, the number of floors and the location, with solar data from PVWatts. It does not use roof images.
 
 ### Infrastructure
 - **Next.js 16 (Turbopack)**: Modern, high-velocity frontend framework.
