@@ -142,7 +142,7 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
         if file_type is None:
             raise HTTPException(
                 status_code=415,
-                detail=f"{upload.filename} is not a PDF, PNG, JPEG or WebP file. Upload your bills in one of these formats.",
+                detail=f"{upload.filename} is not a PDF, PNG, JPEG, WebP or HEIC file. Upload your bills in one of these formats.",
             )
         file_types.append(file_type)
     uploaded = []
