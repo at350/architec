@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
+import logging
+import re
+from datetime import date
 from typing import Iterable
 
 from .analytics.annual import (
@@ -11,6 +12,7 @@ from .analytics.annual import (
     missing_calendar_months,
 )
 from .analytics.anomaly import detect_anomalies
+from .analytics.costs import fill_missing_costs
 from .analytics.peer import PeerClusterService
 from .analytics.prism import (
     KWH_TO_KBTU,
@@ -36,7 +38,25 @@ from .services.reasoning import ReasoningService
 from .services.weather import WeatherService
 
 
+logger = logging.getLogger(__name__)
+
+UNEXPECTED_FAILURE = "The audit stopped because of an unexpected problem. Try again in a few minutes."
+
+
+# In the CBECS 2018 survey, 98% of the commercial buildings are between these values, in kBtu/ft².
+LOWEST_USUAL_EUI = 4.0
+HIGHEST_USUAL_EUI = 460.0
+
 HOURS_PER_MONTH = 730
+
+
+class AuditInputError(RuntimeError):
+    """The audit cannot use what the visitor sent. The visitor sees this text."""
+
+
+def _is_valid_month(month: str) -> bool:
+    match = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])", month)
+    return match is not None and 1990 <= int(match.group(1)) <= date.today().year + 1
 
 
 class AuditPipeline:
@@ -60,21 +80,23 @@ class AuditPipeline:
         try:
             self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
             documents = self.repository.list_documents(audit_id)
-            raw_readings = self._extract_documents(documents)
+            if not documents:
+                raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
+            raw_readings = self._extract_documents(documents, warnings)
             self.repository.save_raw_readings(audit_id, raw_readings)
 
             self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
             normalized = self._normalize_readings(raw_readings, warnings)
             if not normalized:
-                if documents:
-                    if any(self._is_image_document(document) for document in documents):
-                        raise RuntimeError(
-                            "No utility data could be extracted from the uploaded images. "
-                            "Configure GEMINI_API_KEY for image OCR, or upload embedded-text PDFs."
-                        )
-                    raise RuntimeError("No utility data could be extracted from the uploaded files.")
-                normalized = self._build_demo_readings()
-                warnings.append("No files were uploaded. Demo readings were generated so the pipeline could complete.")
+                if any(self._is_image_document(document) for document in documents):
+                    raise AuditInputError(
+                        "The audit found no energy data in your images. "
+                        "Use the PDF bills from the website of your utility company."
+                    )
+                raise AuditInputError(
+                    "The audit found no energy data in your files. "
+                    "Make sure that they are electricity or gas bills, and use PDF bills from the website of your utility company."
+                )
             self.repository.save_normalized_readings(audit_id, normalized)
 
             self.repository.update_status(audit_id, status="running", stage="weather", progress=40, warnings=warnings)
@@ -86,11 +108,10 @@ class AuditPipeline:
 
             self.repository.update_status(audit_id, status="running", stage="analytics", progress=60, warnings=warnings)
             anomalies = detect_anomalies(normalized, weather)
-            anomaly_months = set()
-            if self._should_exclude_anomalies_from_prism(normalized):
-                anomaly_months = {signal.month for signal in anomalies if signal.flagged}
+            anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
             annual = build_annual_months(normalized, weather, anomaly_months)
+            self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
             peer = self.peer_service.assign(building, self._compute_site_eui(annual, building), self.weather_service.derive_climate_zone(building))
             analysis = self._build_analysis(building, normalized, annual, weather, prism, anomalies, peer, anomaly_months)
             self.repository.save_peer_assignment(audit_id, peer)
@@ -148,17 +169,26 @@ class AuditPipeline:
                 metadata={"anomalies": [signal.model_dump() for signal in anomalies]},
             )
         except Exception as exc:
-            self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=str(exc))
+            # The text of other errors can contain server details, so it goes only to the log.
+            message = str(exc) if isinstance(exc, AuditInputError) else UNEXPECTED_FAILURE
+            if not isinstance(exc, AuditInputError):
+                logger.exception("Audit %s failed", audit_id)
+            self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
 
     def rerun_from_review(self, audit_id: str) -> None:
         self.run(audit_id)
 
-    def _extract_documents(self, documents: list[UploadedDocument]) -> list[OCRReading]:
+    def _extract_documents(self, documents: list[UploadedDocument], warnings: list[str]) -> list[OCRReading]:
         readings: list[OCRReading] = []
+        unread: list[str] = []
         for document in documents:
-            result = self.ocr_service.extract(document)
-            readings.extend(result.readings)
+            valid = [reading for reading in self.ocr_service.extract(document).readings if _is_valid_month(reading.month)]
+            if not valid:
+                unread.append(document.filename)
+            readings.extend(valid)
+        if unread:
+            warnings.append(f"No energy data could be read from {', '.join(unread)}. The results do not include these files.")
         return readings
 
     def _is_image_document(self, document: UploadedDocument) -> bool:
@@ -168,7 +198,12 @@ class AuditPipeline:
 
     def _normalize_readings(self, readings: list[OCRReading], warnings: list[str]) -> list[NormalizedUtilityReading]:
         by_month: dict[str, list[NormalizedUtilityReading]] = {}
-        for reading in readings:
+        without_energy = [reading.month for reading in readings if reading.kwh <= 0 and reading.therms <= 0]
+        readings = [reading for reading in readings if reading.kwh > 0 or reading.therms > 0]
+        empty_months = sorted(set(without_energy) - {reading.month for reading in readings})
+        if empty_months and readings:
+            warnings.append(f"The bills for {', '.join(empty_months)} show no energy use. The results do not include them.")
+        for reading in fill_missing_costs(readings, warnings):
             by_month.setdefault(reading.month, []).append(
                 NormalizedUtilityReading(
                     month=reading.month,
@@ -226,31 +261,13 @@ class AuditPipeline:
             if months and len(months) < len(readings):
                 warnings.append(f"The bills show no {fuel} use for {', '.join(months)}. Make sure that no bill is missing.")
 
-    def _build_demo_readings(self) -> list[NormalizedUtilityReading]:
-        months = []
-        for month_num in range(1, 13):
-            is_summer = month_num in {6, 7, 8, 9}
-            is_winter = month_num in {1, 2, 3, 11, 12}
-            months.append(
-                NormalizedUtilityReading(
-                    month=f"2025-{month_num:02d}",
-                    kwh=9000 + (3200 if is_summer else 0),
-                    therms=120 + (280 if is_winter else 0),
-                    peak_kw=18 + (4 if is_summer else 0),
-                    cost=1400 + (350 if is_summer or is_winter else 0),
-                    confidence=0.2,
-                    warnings=["Generated demo reading"],
-                    source_document_ids=[],
-                )
-            )
-        return months
-
-    def _should_exclude_anomalies_from_prism(self, readings: list[NormalizedUtilityReading]) -> bool:
-        # Keep anomaly detection/reporting for demo runs, but avoid removing the synthetic
-        # seasonal months from PRISM because the generated dataset is intentionally stylized.
-        return not all(
-            not reading.source_document_ids and "Generated demo reading" in reading.warnings
-            for reading in readings
+    def _add_energy_intensity_warning(self, site_eui: float, warnings: list[str]) -> None:
+        if LOWEST_USUAL_EUI <= site_eui <= HIGHEST_USUAL_EUI:
+            return
+        level = "very low" if site_eui < LOWEST_USUAL_EUI else "very high"
+        warnings.append(
+            f"The energy use of {site_eui:,.1f} kBtu/ft² is {level}. Make sure that the floor area is correct, "
+            "and that the bills are for the full building and for this building only."
         )
 
     def _compute_site_eui(self, annual: list[AnnualMonth], building: BuildingProfile) -> float:
