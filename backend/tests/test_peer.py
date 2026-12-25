@@ -5,6 +5,7 @@ import numpy as np
 from backend.app.analytics.peer import (
     PeerClusterService,
     _infer_census_division,
+    _infer_pba_codes,
     _weighted_percentile_rank,
     _weighted_quantile,
 )
@@ -60,6 +61,29 @@ class PeerServiceTests(unittest.TestCase):
         self.assertEqual(_infer_census_division("1 Main St, Austin, TX 78701"), 7)
         self.assertEqual(_infer_census_division("1 Main St, Albany, New York"), 2)
         self.assertIsNone(_infer_census_division("1 Main St"))
+
+    def test_street_with_the_name_of_a_different_state(self):
+        self.assertEqual(_infer_census_division("1 La Jolla Village Dr, San Diego, California 92122, United States"), 9)
+        self.assertEqual(_infer_census_division("7 Virginia St, Seattle, Washington 98101"), 9)
+        self.assertEqual(_infer_census_division("55 Ohio St, Austin, TX"), 7)
+
+    def test_building_use_does_not_come_from_the_street_or_the_state(self):
+        for address in ("12 College St, Mobile, Alabama", "5 Church St, Chicago, Illinois", "1 Firestone Blvd, Austin"):
+            with self.subTest(address=address):
+                self.assertEqual(_infer_pba_codes(make_building(address=address)), [2])
+
+    def test_building_use_for_each_type(self):
+        expected = {
+            "office": [2], "university": [14], "lab": [4], "retail": [23, 24, 25], "multifamily": [],
+            "hospital": [8, 16], "k12_school": [14], "warehouse": [5, 11], "other": [91],
+        }
+        for building_type, codes in expected.items():
+            with self.subTest(building_type=building_type):
+                self.assertEqual(_infer_pba_codes(make_building(buildingType=building_type)), codes)
+
+    def test_place_name_gives_the_use_of_an_other_building(self):
+        library = make_building(buildingType="other", address="Evanston Public Library, 1703 Orrington Ave, Evanston, IL")
+        self.assertEqual(_infer_pba_codes(library), [13])
 
 
 if __name__ == "__main__":
