@@ -217,7 +217,7 @@ export function buildThermalVisualization(results: AuditResultsBundle): ThermalV
     weather.reduce((sum, feature) => sum + feature.hdd, 0) / Math.max(weather.length, 1);
   const avgCdd =
     weather.reduce((sum, feature) => sum + feature.cdd, 0) / Math.max(weather.length, 1);
-  const climateSwing = 0.7 + (avgHdd + avgCdd) / 120;
+  const climateSwing = 0.7 + (avgHdd + avgCdd) / 2880;
   const occupancyGain = computeOccupancyGainFactor(analysis, building);
   const heatingPressure = analysis.heatingPercent / 100;
   const coolingPressure = analysis.coolingPercent / 100;

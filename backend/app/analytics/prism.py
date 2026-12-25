@@ -5,6 +5,7 @@ from typing import Iterable
 import numpy as np
 
 from ..schemas import NormalizedUtilityReading, PrismFit, WeatherMonthFeature
+from .degree_days import rebase_degree_days
 
 
 KWH_TO_KBTU = 3.412
@@ -92,9 +93,7 @@ def fit_prism_series(
 
 
 def prism_degree_day_terms(feature: WeatherMonthFeature, base_temperature_f: float) -> tuple[float, float]:
-    heating_term = max(feature.hdd + (65 - base_temperature_f), 0)
-    cooling_term = max(feature.cdd + (base_temperature_f - 65), 0)
-    return float(heating_term), float(cooling_term)
+    return rebase_degree_days(feature.month, feature.avg_temp_f, feature.hdd, feature.cdd, base_temperature_f)
 
 
 def estimate_prism_components(

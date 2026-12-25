@@ -171,6 +171,7 @@ You are a senior commercial building energy engineer. Review the structured audi
 
 Rules:
 - Use only the supplied numbers. Do not invent values.
+- Peer percentile is an efficiency rank: a higher percentile means the building uses LESS energy than more of its peers.
 - Focus on causal building-performance insights, not generic advice.
 - Each hypothesis must map to one of these end_use values: heating, cooling, baseload, demand, ventilation, lighting, whole_building.
 - Confidence must be an integer from 1 to 5.
@@ -310,6 +311,7 @@ You are a licensed professional engineer writing a preliminary commercial buildi
 Rules:
 - Use only the supplied statistics and recommendation data.
 - Do not invent new numeric values.
+- Peer percentile is an efficiency rank: a higher percentile means the building uses LESS energy than more of its peers.
 - Explain what the numbers mean in practical operating terms.
 - Keep the report grounded and specific to this building.
 - Produce Markdown with these sections:

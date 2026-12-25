@@ -51,8 +51,8 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    Create a `.env` file in the root directory:
    ```bash
    GEMINI_API_KEY=your_key
-   ELEVENLABS_AGENT_ID=your_id
-   NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN=your_token
+   NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
+   NEXT_PUBLIC_MAPBOX_TOKEN=your_token
    # Add other keys as needed for Solar and NOAA
    ```
 
@@ -70,7 +70,7 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    ```
 
 4. **Access the App**:
-   Visit architec.tech to start your first audit.
+   Visit http://localhost:3000 for your local copy, or architec.tech, to start your first audit.
 
 ---
 *Built for WildHacks 2026.*

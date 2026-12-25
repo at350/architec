@@ -58,6 +58,8 @@ export default function ResultsDashboard() {
   }
 
   const percentile = Math.round(peerInsights?.percentile ?? analysisResults.peerPercentile ?? 50);
+  // Higher percentile = more efficient than more peers.
+  const beatsMedian = percentile >= 50;
   const flaggedAnomalies = anomalies.filter((item) => item.flagged);
   const topRecommendations = recommendations.slice(0, 4);
   const totalSavings = topRecommendations.reduce((sum, item) => sum + item.estimated_savings_usd, 0);
@@ -113,7 +115,7 @@ export default function ResultsDashboard() {
             value={analysisResults.siteEUI.toFixed(1)}
             suffix="kBtu/ft²"
             detail={`${percentile}th percentile`}
-            detailClassName="text-[var(--accent-red)]"
+            detailClassName={beatsMedian ? "text-success" : "text-[var(--accent-red)]"}
           />
           <MetricCard
             label="Annual energy cost"
@@ -242,7 +244,7 @@ export default function ResultsDashboard() {
                     Peer benchmark
                   </div>
                   <p className="mt-2 text-sm leading-7 text-[var(--text-secondary)]">
-                    {buildingInfo.address} uses more energy than {percentile}% of similar {buildingTypeLabel} buildings
+                    {buildingInfo.address} uses less energy than {percentile}% of similar {buildingTypeLabel} buildings
                     in comparable conditions.
                   </p>
                   <div className="mt-3 font-mono text-[0.68rem] uppercase tracking-[0.16em] text-[var(--text-muted)]">
@@ -359,7 +361,7 @@ function PercentileRing({ percentile }: { percentile: number }) {
         cy="60"
         r="50"
         fill="none"
-        stroke="#a02828"
+        stroke={percentile >= 50 ? "#1a6040" : "#a02828"}
         strokeWidth="10"
         strokeDasharray={`${dash} ${circumference}`}
         strokeLinecap="round"
