@@ -183,6 +183,10 @@ class AnalysisResults(BaseModel):
     peerPercentile: float
     clusterLabel: str
     climateZone: str
+    # Metric tons of CO2 equivalent for each year. Audits from before this calculation do not have them.
+    electricityEmissionsTons: float | None = None
+    gasEmissionsTons: float | None = None
+    gridRegion: str | None = None
     anomalyCount: int
     prism: PrismFit
 

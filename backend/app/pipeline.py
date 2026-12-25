@@ -13,6 +13,7 @@ from .analytics.annual import (
 )
 from .analytics.anomaly import detect_anomalies
 from .analytics.costs import fill_missing_costs
+from .analytics.emissions import electricity_tons, gas_tons, nearest_grid_region
 from .analytics.peer import PeerClusterService
 from .analytics.prism import (
     KWH_TO_KBTU,
@@ -362,6 +363,7 @@ class AuditPipeline:
         cooling_percent = (cooling_total / max(modeled_energy, 1)) * 100
         load_factor = self._load_factor(readings)
         site_eui = total_energy / max(building.squareFeet, 1)
+        grid_region = nearest_grid_region(building.lat, building.lng)
         excess_cost = max(0.0, (site_eui - peer.median_eui) * building.squareFeet * (total_cost / max(total_energy, 1)))
         annual_savings = min(total_cost * 0.30, excess_cost * 0.40)
 
@@ -387,6 +389,9 @@ class AuditPipeline:
             peerPercentile=peer.percentile,
             clusterLabel=peer.archetype_label,
             climateZone=peer.climate_zone,
+            electricityEmissionsTons=round(electricity_tons(total_electricity, grid_region), 1),
+            gasEmissionsTons=round(gas_tons(total_gas), 1),
+            gridRegion=grid_region,
             anomalyCount=sum(1 for row in monthly_breakdown if row.isAnomaly),
             prism=prism,
         )

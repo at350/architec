@@ -979,6 +979,17 @@ def _plug_process_candidate(building: BuildingProfile, analysis: AnalysisResults
     )
 
 
+def _emissions_lines(analysis: AnalysisResults) -> list[str]:
+    if analysis.electricityEmissionsTons is None or analysis.gasEmissionsTons is None:
+        return []
+    total = analysis.electricityEmissionsTons + analysis.gasEmissionsTons
+    return [
+        f"- Carbon emissions: {total:,.1f} metric tons CO2e per year ({analysis.electricityEmissionsTons:,.1f} from electricity, "
+        f"{analysis.gasEmissionsTons:,.1f} from gas). Source: U.S. EPA eGRID2023, region {analysis.gridRegion}, "
+        "and EPA GHG Emission Factors Hub 2025."
+    ]
+
+
 def _deterministic_markdown(
     building: BuildingProfile,
     analysis: AnalysisResults,
@@ -1004,6 +1015,7 @@ def _deterministic_markdown(
         f"- Peak month: {analysis.peakMonth}",
         f"- Lowest month: {analysis.lowestMonth}",
         f"- Flagged anomaly months: {', '.join(flagged_months) if flagged_months else 'None'}",
+        *_emissions_lines(analysis),
         "",
         "## Diagnostic Hypotheses",
     ]
