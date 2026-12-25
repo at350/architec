@@ -24,6 +24,13 @@ GRID_LB_PER_MWH = {
 }
 # One therm is 0.1 mmBtu. For each mmBtu: 53.06 kg CO2, 1.0 g CH4 (28 times CO2) and 0.10 g N2O (265 times CO2).
 GAS_KG_PER_THERM = 0.1 * (53.06 + 0.001 * 28 + 0.0001 * 265)
+# The other fuels of the same document: distillate fuel oil no. 2 and propane (table 1), and steam (table 7).
+FUEL_KG_PER_THERM = {
+    "gas": GAS_KG_PER_THERM,
+    "fuel_oil": 0.1 * (73.96 + 0.003 * 28 + 0.0006 * 265),
+    "propane": 0.1 * (62.87 + 0.003 * 28 + 0.0006 * 265),
+    "steam": 0.1 * (66.33 + 0.00125 * 28 + 0.000125 * 265),
+}
 
 
 def nearest_grid_region(lat: float, lng: float) -> str:
@@ -37,8 +44,9 @@ def electricity_tons(kwh: float, region: str) -> float:
     return kwh / 1000 * GRID_LB_PER_MWH[region] * KG_PER_LB / 1000
 
 
-def gas_tons(therms: float) -> float:
-    return therms * GAS_KG_PER_THERM / 1000
+def fuel_tons(therms: float, mix: dict[str, float] | None = None) -> float:
+    """`mix` is the part of each fuel in `therms`. Without it, all therms are gas."""
+    return therms * sum(FUEL_KG_PER_THERM[fuel] * part for fuel, part in (mix or {"gas": 1.0}).items()) / 1000
 
 
 @lru_cache(maxsize=1)

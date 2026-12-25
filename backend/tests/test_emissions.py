@@ -4,7 +4,7 @@ from backend.app.analytics.emissions import (
     GRID_LB_PER_MWH,
     _load_regions,
     electricity_tons,
-    gas_tons,
+    fuel_tons,
     nearest_grid_region,
 )
 from backend.tests.test_audit_pipeline import ocr_readings, run_audit, saved
@@ -32,14 +32,14 @@ class EmissionsTests(unittest.TestCase):
     def test_emissions_of_known_quantities(self):
         # 916.1 lb is 415.5 kg.
         self.assertAlmostEqual(electricity_tons(1000, "RFCW"), 0.4155, places=4)
-        self.assertAlmostEqual(gas_tons(1000), 5.311, places=3)
+        self.assertAlmostEqual(fuel_tons(1000), 5.311, places=3)
 
     def test_audit_shows_the_emissions(self):
         repository = run_audit(ocr_readings())
         analysis = saved(repository, "save_analysis")
         self.assertEqual(analysis.gridRegion, "RFCW")
         self.assertAlmostEqual(analysis.electricityEmissionsTons, electricity_tons(analysis.totalElectricity, "RFCW"), places=1)
-        self.assertAlmostEqual(analysis.gasEmissionsTons, gas_tons(analysis.totalGas), places=1)
+        self.assertAlmostEqual(analysis.gasEmissionsTons, fuel_tons(analysis.totalGas), places=1)
         self.assertIn("Carbon emissions", saved(repository, "save_report").markdown)
 
 
