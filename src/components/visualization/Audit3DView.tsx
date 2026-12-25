@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAudit } from "@/context/AuditContext";
@@ -34,7 +33,6 @@ const DEFAULT_ROOF_CALIBRATION = {
 };
 
 export default function Audit3DView() {
-  const router = useRouter();
   const { analysisResults, auditId, buildingInfo } = useAudit();
   const [data, setData] = useState<VisualizationSceneResponse | null>(null);
   const [error, setError] = useState("");
@@ -43,12 +41,6 @@ export default function Audit3DView() {
   const overlay = "solar" as VisualizationOverlayMode;
   const month = 0;
   const particlesEnabled = true;
-
-  useEffect(() => {
-    if (!analysisResults || !auditId) {
-      router.push("/audit");
-    }
-  }, [analysisResults, auditId, router]);
 
   useEffect(() => {
     if (!auditId) {
@@ -161,9 +153,8 @@ export default function Audit3DView() {
                   <Row label="Roof area" value={`${Math.round(roofSummary?.areaMeters2 ?? 0).toLocaleString("en-US")} m²`} />
                 </dl>
                 <p className="mt-4 text-sm text-body">
-                  {data.solar.source === "google_solar"
-                    ? "From Google Solar measurements of this roof."
-                    : "An estimate. Google Solar has no measurements for this roof."}
+                  An estimate from the floor area, the number of floors and the latitude. It does not include the roof shape or
+                  shade. The roof colors are an example, not a measurement.
                 </p>
               </section>
 
