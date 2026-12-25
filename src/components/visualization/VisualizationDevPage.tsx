@@ -38,46 +38,39 @@ const DEFAULT_CALIBRATION: RoofCalibration = {
   flipY: false,
 };
 
+function readStoredCalibration(): RoofCalibration {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(STORAGE_CALIBRATION) ?? "{}") as Partial<RoofCalibration>;
+    return {
+      offsetX: typeof parsed.offsetX === "number" ? parsed.offsetX : DEFAULT_CALIBRATION.offsetX,
+      offsetY: typeof parsed.offsetY === "number" ? parsed.offsetY : DEFAULT_CALIBRATION.offsetY,
+      scaleX: typeof parsed.scaleX === "number" ? parsed.scaleX : DEFAULT_CALIBRATION.scaleX,
+      scaleY: typeof parsed.scaleY === "number" ? parsed.scaleY : DEFAULT_CALIBRATION.scaleY,
+      flipX: typeof parsed.flipX === "boolean" ? parsed.flipX : DEFAULT_CALIBRATION.flipX,
+      flipY: typeof parsed.flipY === "boolean" ? parsed.flipY : DEFAULT_CALIBRATION.flipY,
+    };
+  } catch {
+    return DEFAULT_CALIBRATION;
+  }
+}
+
+/** Reads localStorage in state initializers, so render it in the browser only (ssr: false). */
 export default function VisualizationDevPage() {
   const searchParams = useSearchParams();
-  const [auditId, setAuditId] = useState("");
-  const [draftAuditId, setDraftAuditId] = useState("");
+  const [auditId, setAuditId] = useState(
+    () => searchParams.get("auditId") || (window.localStorage.getItem(STORAGE_AUDIT_ID) ?? ""),
+  );
+  const [draftAuditId, setDraftAuditId] = useState(auditId);
   const [data, setData] = useState<VisualizationSceneResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [overlay, setOverlay] = useState<VisualizationOverlayMode>("solar");
   const [particlesEnabled, setParticlesEnabled] = useState(true);
-  const [roofCalibration, setRoofCalibration] = useState<RoofCalibration>(DEFAULT_CALIBRATION);
+  const [roofCalibration, setRoofCalibration] = useState<RoofCalibration>(readStoredCalibration);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const scenario: VisualizationScenario = "current";
   const month = 0;
-
-  useEffect(() => {
-    const searchAuditId = searchParams.get("auditId");
-    const storedAuditId = window.localStorage.getItem(STORAGE_AUDIT_ID) ?? "";
-    const nextAuditId = searchAuditId || storedAuditId;
-    setAuditId(nextAuditId);
-    setDraftAuditId(nextAuditId);
-
-    try {
-      const storedCalibration = window.localStorage.getItem(STORAGE_CALIBRATION);
-      if (!storedCalibration) {
-        return;
-      }
-      const parsed = JSON.parse(storedCalibration) as Partial<RoofCalibration>;
-      setRoofCalibration({
-        offsetX: typeof parsed.offsetX === "number" ? parsed.offsetX : DEFAULT_CALIBRATION.offsetX,
-        offsetY: typeof parsed.offsetY === "number" ? parsed.offsetY : DEFAULT_CALIBRATION.offsetY,
-        scaleX: typeof parsed.scaleX === "number" ? parsed.scaleX : DEFAULT_CALIBRATION.scaleX,
-        scaleY: typeof parsed.scaleY === "number" ? parsed.scaleY : DEFAULT_CALIBRATION.scaleY,
-        flipX: typeof parsed.flipX === "boolean" ? parsed.flipX : DEFAULT_CALIBRATION.flipX,
-        flipY: typeof parsed.flipY === "boolean" ? parsed.flipY : DEFAULT_CALIBRATION.flipY,
-      });
-    } catch {
-      window.localStorage.removeItem(STORAGE_CALIBRATION);
-    }
-  }, [searchParams]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_CALIBRATION, JSON.stringify(roofCalibration));

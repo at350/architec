@@ -44,8 +44,14 @@ function ResultsDashboard() {
   }
 
   // Higher percentile = more efficient than more peers.
-  const percentile = Math.round(peer?.percentile ?? analysis.peerPercentile ?? 50);
+  const percentile = Math.min(99, Math.max(1, Math.round(peer?.percentile ?? analysis.peerPercentile ?? 50)));
   const totalSavings = upgrades.reduce((sum, item) => sum + item.estimated_savings_usd, 0);
+  // Ten times a typical building, or a tenth of it, is almost always a wrong floor area or a missing bill.
+  const ratio = peer?.median_eui ? analysis.siteEUI / peer.median_eui : 1;
+  const notes =
+    ratio > 10 || (ratio > 0 && ratio < 0.1)
+      ? ["The energy use for each square foot is not usual. Check the floor area and the bills.", ...warnings]
+      : warnings;
   const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
 
@@ -76,13 +82,13 @@ function ResultsDashboard() {
         <Stat label="Efficiency rank, where 100th is best" value={formatOrdinal(percentile)} detail="percentile" />
       </dl>
 
-      {warnings.length > 0 && (
+      {notes.length > 0 && (
         <section className="mt-10 rounded-lg bg-heat-soft p-5 sm:p-6" aria-labelledby="warnings">
           <h2 id="warnings" className="font-semibold text-heat-text">
             Check these before you use the results
           </h2>
           <ul className="mt-2 list-disc space-y-1 pl-5 leading-relaxed">
-            {warnings.map((warning) => (
+            {notes.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
           </ul>

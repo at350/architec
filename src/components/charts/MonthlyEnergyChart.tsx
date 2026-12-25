@@ -16,7 +16,7 @@ const toMillion = (kbtu: number) => (kbtu / 1_000_000).toFixed(1);
 /** A round axis limit with four equal steps. */
 function axisTop(max: number) {
   const power = 10 ** Math.floor(Math.log10(Math.max(max, 1) / 4));
-  const step = [1, 2, 2.5, 5, 10].find((candidate) => candidate * power * 4 >= max) ?? 10;
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].find((candidate) => candidate * power * 4 >= max) ?? 10;
   return step * power * 4;
 }
 

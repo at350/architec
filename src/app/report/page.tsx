@@ -124,7 +124,7 @@ function Report() {
               <p className="mt-4 max-w-[46rem] text-lg leading-relaxed">
                 The building uses {analysis.siteEUI.toFixed(1)} kBtu of energy for each square foot in a year. The energy
                 costs {formatMoney(analysis.totalCost)} a year. It is in the{" "}
-                {formatOrdinal(analysis.peerPercentile ?? 50)} percentile of similar buildings for efficiency, where 100th
+                {formatOrdinal(Math.min(99, Math.max(1, analysis.peerPercentile ?? 50)))} percentile of similar buildings for efficiency, where 100th
                 is best.
               </p>
             )}
