@@ -2,19 +2,19 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Map, { Marker } from "react-map-gl/mapbox";
-import "mapbox-gl/dist/mapbox-gl.css";
+import Map, { Marker } from "@vis.gl/react-maplibre";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { Check } from "lucide-react";
 
 import { useAudit } from "@/context/AuditContext";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
+import { MapUnavailable } from "@/components/visualization/MapUnavailable";
+import { MAP_STYLE_LIGHT } from "@/lib/map-config";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
-
-const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
 
@@ -82,6 +82,7 @@ export default function AuditWizard() {
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
   const [locationError, setLocationError] = useState("");
+  const [mapFailed, setMapFailed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
@@ -418,23 +419,29 @@ export default function AuditWizard() {
 
               {buildingInfo.lat !== 0 && (
                 <div className="panel mt-6 overflow-hidden">
-                  {MAPBOX_TOKEN && (
-                    <div className="h-80">
-                      <Map
-                        key={`${buildingInfo.lng},${buildingInfo.lat}`}
-                        mapboxAccessToken={MAPBOX_TOKEN}
-                        initialViewState={{
-                          longitude: buildingInfo.lng,
-                          latitude: buildingInfo.lat,
-                          zoom: 16,
-                          pitch: 42,
-                        }}
-                        mapStyle="mapbox://styles/mapbox/light-v11"
-                      >
-                        <Marker longitude={buildingInfo.lng} latitude={buildingInfo.lat} color="#ff5b1f" />
-                      </Map>
-                    </div>
-                  )}
+                  <div className="relative h-80">
+                    <Map
+                      key={`${buildingInfo.lng},${buildingInfo.lat}`}
+                      initialViewState={{
+                        longitude: buildingInfo.lng,
+                        latitude: buildingInfo.lat,
+                        zoom: 16,
+                        pitch: 42,
+                      }}
+                      mapStyle={MAP_STYLE_LIGHT}
+                      onLoad={() => setMapFailed(false)}
+                      onError={(event) => {
+                        console.error("Map error:", event.error);
+                        // One missing tile is not a problem. A style that did not load is.
+                        if (!event.target.isStyleLoaded()) {
+                          setMapFailed(true);
+                        }
+                      }}
+                    >
+                      <Marker longitude={buildingInfo.lng} latitude={buildingInfo.lat} color="#ff5b1f" />
+                    </Map>
+                    {mapFailed && <MapUnavailable />}
+                  </div>
                   <p className="flex items-center gap-3 p-4">
                     <Check className="h-5 w-5 shrink-0" aria-hidden />
                     <span>
