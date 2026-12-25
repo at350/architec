@@ -12,6 +12,10 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
+  // Chats and social media need the full address of the preview image.
+  metadataBase: process.env.SITE_URL ? new URL(process.env.SITE_URL) : undefined,
+  openGraph: { siteName: "Architec", type: "website" },
+  twitter: { card: "summary_large_image" },
   title: { default: "Architec: free building energy audits", template: "%s | Architec" },
   description:
     "Upload 12 months of utility bills. Architec compares your building with similar buildings and ranks the upgrades that save the most money.",
