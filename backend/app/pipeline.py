@@ -255,7 +255,7 @@ class AuditPipeline:
     def _is_image_document(self, document: UploadedDocument) -> bool:
         mime_type = (document.mime_type or "").lower()
         filename = document.filename.lower()
-        return mime_type.startswith("image/") or filename.endswith((".png", ".jpg", ".jpeg", ".webp"))
+        return mime_type.startswith("image/") or filename.endswith((".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif"))
 
     def _normalize_readings(
         self, readings: list[OCRReading], building: BuildingProfile, warnings: list[str]
