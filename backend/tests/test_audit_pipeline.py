@@ -5,7 +5,7 @@ from backend.app.analytics.annual import build_annual_months, missing_calendar_m
 from backend.app.analytics.financials import build_financial_projection
 from backend.app.analytics.peer import PeerClusterService
 from backend.app.config import DATA_DIR
-from backend.app.pipeline import AuditPipeline
+from backend.app.pipeline import UNEXPECTED_FAILURE, AuditPipeline
 from backend.app.schemas import ECMRecommendation, OCRReading
 from backend.app.services.reasoning import ReasoningService, _apply_savings_cap, _limit_total_savings, _round_savings
 from backend.app.services.weather import WeatherService
@@ -29,11 +29,11 @@ def ocr_readings() -> list[OCRReading]:
     ]
 
 
-def run_audit(readings: list[OCRReading], building=None):
+def run_audit(readings: list[OCRReading], building=None, weather_features=None):
     """Run the full pipeline without network, database or AI. Return the mock repository."""
     repository = MagicMock()
     repository.get_building.return_value = building or make_building()
-    repository.list_documents.return_value = [MagicMock()] if readings else []
+    repository.list_documents.return_value = [MagicMock()]
     ocr = MagicMock()
     ocr.extract.return_value.readings = readings
     weather = WeatherService()
@@ -41,7 +41,7 @@ def run_audit(readings: list[OCRReading], building=None):
         repository, ocr, weather, ReasoningService("", ""),
         PeerClusterService(DATA_DIR / "cbecs_2018_public_use_peers.csv"),
     )
-    with patch.object(weather, "build_monthly_features", return_value=make_weather()):
+    with patch.object(weather, "build_monthly_features", return_value=weather_features or make_weather()):
         pipeline.run("audit-1")
     return repository
 
@@ -122,10 +122,38 @@ class AuditPipelineTests(unittest.TestCase):
         self.assertEqual(len(normalized), 12)
         self.assertGreater(normalized[0].kwh, 1)
 
-    def test_audit_without_files_uses_demo_readings(self):
-        status = run_audit([]).update_status.call_args.kwargs
-        self.assertEqual(len(status["warnings"]), 1)
-        self.assertIn("Demo readings", status["warnings"][0])
+    def test_audit_without_bills_stops(self):
+        repository = MagicMock()
+        repository.get_building.return_value = make_building()
+        repository.list_documents.return_value = []
+        pipeline = AuditPipeline(repository, MagicMock(), MagicMock(), MagicMock(), MagicMock())
+        with self.assertRaisesRegex(RuntimeError, "one utility bill"):
+            pipeline.run("audit-1")
+        repository.save_normalized_readings.assert_not_called()
+        self.assertEqual(repository.update_status.call_args.kwargs["status"], "failed")
+
+    def failure_text(self, ocr: MagicMock) -> str:
+        repository = MagicMock()
+        repository.get_building.return_value = make_building()
+        repository.list_documents.return_value = [MagicMock(mime_type="image/png", filename="bill.png")]
+        pipeline = AuditPipeline(repository, ocr, MagicMock(), MagicMock(), MagicMock())
+        with self.assertRaises(RuntimeError):
+            pipeline.run("audit-1")
+        return repository.update_status.call_args.kwargs["error"]
+
+    def test_visitor_does_not_see_server_details(self):
+        ocr = MagicMock()
+        ocr.extract.side_effect = RuntimeError('{"error": {"message": "API key not valid"}}')
+        with self.assertLogs("backend.app.pipeline", "ERROR") as logs:
+            self.assertEqual(self.failure_text(ocr), UNEXPECTED_FAILURE)
+        self.assertIn("API key not valid", logs.output[0])
+
+    def test_unreadable_images_give_an_instruction(self):
+        ocr = MagicMock()
+        ocr.extract.return_value.readings = []
+        text = self.failure_text(ocr)
+        self.assertIn("PDF bills", text)
+        self.assertNotIn("GEMINI", text)
 
 
 class SeparateBillTests(unittest.TestCase):
