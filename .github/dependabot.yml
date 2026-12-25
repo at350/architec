@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # One pull request each month for all small updates. A major version gets its own pull request.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm-small-updates:
+        update-types: [minor, patch]
+    ignore:
+      # Node.js types must agree with the Node.js version that the site uses.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: monthly
+    groups:
+      python-small-updates:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
