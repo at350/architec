@@ -15,6 +15,7 @@ import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
+import { messageForError, requestJson } from "@/lib/audit-request";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
 
@@ -220,70 +221,42 @@ export default function AuditWizard() {
     setAnalysisError("");
 
     try {
-      const createResponse = await fetch("/api/audits", {
+      const { audit_id: auditId } = await requestJson<{ audit_id: string }>("/api/audits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ building: buildingInfo }),
       });
-      const createData = await createResponse.json();
-      if (!createResponse.ok) {
-        throw new Error(createData.error || createData.detail || "Failed to create audit");
-      }
-
-      const auditId = createData.audit_id as string;
       setAuditId(auditId);
 
       const uploadFormData = new FormData();
       files.forEach((file) => uploadFormData.append("files", file));
       setAnalysisStage(1);
-      const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
-        method: "POST",
-        body: uploadFormData,
-      });
-      const uploadData = await uploadResponse.json();
-      if (!uploadResponse.ok) {
-        throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
-      }
+      await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
 
-      const runResponse = await fetch(`/api/audits/${auditId}/run`, { method: "POST" });
-      const runData = await runResponse.json();
-      if (!runResponse.ok) {
-        throw new Error(runData.error || runData.detail || "Failed to queue audit");
-      }
+      await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
 
       await waitForAudit({
-        getStatus: async () => {
-          const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
-          const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
-          if (!statusResponse.ok) {
-            throw new Error(statusData.detail || "Failed to fetch audit status");
-          }
-          return statusData;
-        },
+        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
         onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
       });
 
-      const resultsResponse = await fetch(`/api/audits/${auditId}/results`, { cache: "no-store" });
-      const resultsData = await resultsResponse.json();
-      if (!resultsResponse.ok) {
-        throw new Error(resultsData.error || resultsData.detail || "Failed to fetch audit results");
-      }
-
-      setAuditResults(resultsData as AuditResultsBundle);
+      setAuditResults(
+        await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" }),
+      );
       setAnalysisStage(4);
 
       setTimeout(() => {
         router.push("/results");
       }, 900);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Analysis failed";
-      setAnalysisError(message);
+      setAnalysisError(messageForError(error));
       setIsSubmitting(false);
     }
   };
 
   const goToStep = (step: number) => {
     setShowStepError(false);
+    setAnalysisError("");
     setActiveStep(step);
     // Moves the keyboard and the screen reader to the new step.
     requestAnimationFrame(() => stepHeadingRef.current?.focus());
