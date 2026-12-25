@@ -4,6 +4,12 @@ import json
 from pathlib import Path
 from typing import Iterable
 
+from .analytics.annual import (
+    MIN_MONTHS_FOR_WEATHER_MODEL,
+    AnnualMonth,
+    build_annual_months,
+    missing_calendar_months,
+)
 from .analytics.anomaly import detect_anomalies
 from .analytics.peer import PeerClusterService
 from .analytics.prism import (
@@ -69,7 +75,10 @@ class AuditPipeline:
             self.repository.save_normalized_readings(audit_id, normalized)
 
             self.repository.update_status(audit_id, status="running", stage="weather", progress=40, warnings=warnings)
-            weather = self.weather_service.build_monthly_features(building, [reading.month for reading in normalized])
+            billed_months = [reading.month for reading in normalized]
+            weather = self.weather_service.build_monthly_features(
+                building, billed_months + missing_calendar_months(billed_months)
+            )
             self.repository.save_weather(audit_id, weather)
 
             self.repository.update_status(audit_id, status="running", stage="analytics", progress=60, warnings=warnings)
@@ -78,8 +87,9 @@ class AuditPipeline:
             if self._should_exclude_anomalies_from_prism(normalized):
                 anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
-            peer = self.peer_service.assign(building, self._compute_site_eui(normalized, building), self.weather_service.derive_climate_zone(building))
-            analysis = self._build_analysis(building, normalized, weather, prism, anomalies, peer, anomaly_months)
+            annual = build_annual_months(normalized, weather, anomaly_months)
+            peer = self.peer_service.assign(building, self._compute_site_eui(annual, building), self.weather_service.derive_climate_zone(building))
+            analysis = self._build_analysis(building, normalized, annual, weather, prism, anomalies, peer, anomaly_months)
             self.repository.save_peer_assignment(audit_id, peer)
             self.repository.save_analysis(audit_id, analysis)
 
@@ -154,25 +164,64 @@ class AuditPipeline:
         return mime_type.startswith("image/") or filename.endswith((".png", ".jpg", ".jpeg", ".webp"))
 
     def _normalize_readings(self, readings: list[OCRReading], warnings: list[str]) -> list[NormalizedUtilityReading]:
-        deduped: dict[str, NormalizedUtilityReading] = {}
+        by_month: dict[str, list[NormalizedUtilityReading]] = {}
         for reading in readings:
-            entry = NormalizedUtilityReading(
-                month=reading.month,
-                kwh=max(0, round(reading.kwh, 2)),
-                therms=max(0, round(reading.therms, 2)),
-                peak_kw=round(reading.peak_kw, 2) if reading.peak_kw is not None else None,
-                cost=max(0, round(reading.cost, 2)),
-                confidence=reading.confidence,
-                warnings=list(reading.extraction_notes),
-                source_document_ids=[reading.source_document_id],
+            by_month.setdefault(reading.month, []).append(
+                NormalizedUtilityReading(
+                    month=reading.month,
+                    kwh=max(0, round(reading.kwh, 2)),
+                    therms=max(0, round(reading.therms, 2)),
+                    peak_kw=round(reading.peak_kw, 2) if reading.peak_kw is not None else None,
+                    cost=max(0, round(reading.cost, 2)),
+                    confidence=reading.confidence,
+                    warnings=list(reading.extraction_notes),
+                    source_document_ids=[reading.source_document_id],
+                )
             )
-            previous = deduped.get(entry.month)
-            if previous is None or entry.confidence >= previous.confidence:
-                deduped[entry.month] = entry
-        normalized = [deduped[month] for month in sorted(deduped)]
-        if len(normalized) < 12:
-            warnings.append(f"Only {len(normalized)} months of readings were extracted; regression quality may be limited.")
+        normalized = [self._merge_month(by_month[month]) for month in sorted(by_month)]
+        if normalized:
+            self._add_coverage_warnings(normalized, warnings)
         return normalized
+
+    def _merge_month(self, entries: list[NormalizedUtilityReading]) -> NormalizedUtilityReading:
+        """Combine separate electric and gas bills. For duplicate bills, keep the highest confidence."""
+
+        def best(candidates: list[NormalizedUtilityReading]) -> NormalizedUtilityReading | None:
+            # On equal confidence, the last one wins.
+            return max(reversed(candidates), key=lambda entry: entry.confidence, default=None)
+
+        combined = best([entry for entry in entries if entry.kwh > 0 and entry.therms > 0])
+        if combined is not None:
+            return combined
+        electric = best([entry for entry in entries if entry.kwh > 0])
+        gas = best([entry for entry in entries if entry.therms > 0])
+        if electric is None or gas is None:
+            return electric or gas or best(entries)
+        return NormalizedUtilityReading(
+            month=electric.month,
+            kwh=electric.kwh,
+            therms=gas.therms,
+            peak_kw=electric.peak_kw,
+            cost=round(electric.cost + gas.cost, 2),
+            confidence=min(electric.confidence, gas.confidence),
+            warnings=list(dict.fromkeys(electric.warnings + gas.warnings)),
+            source_document_ids=list(dict.fromkeys(electric.source_document_ids + gas.source_document_ids)),
+        )
+
+    def _add_coverage_warnings(self, readings: list[NormalizedUtilityReading], warnings: list[str]) -> None:
+        missing = missing_calendar_months(reading.month for reading in readings)
+        if missing:
+            billed = 12 - len(missing)
+            message = f"The bills cover {billed} of 12 calendar months. The yearly results include estimates for the other months."
+            if billed < MIN_MONTHS_FOR_WEATHER_MODEL:
+                message += " With so few months, the results are not reliable. Upload more bills."
+            warnings.append(message)
+        for fuel, months in (
+            ("electricity", [reading.month for reading in readings if reading.kwh <= 0]),
+            ("gas", [reading.month for reading in readings if reading.therms <= 0]),
+        ):
+            if months and len(months) < len(readings):
+                warnings.append(f"The bills show no {fuel} use for {', '.join(months)}. Make sure that no bill is missing.")
 
     def _build_demo_readings(self) -> list[NormalizedUtilityReading]:
         months = []
@@ -201,14 +250,15 @@ class AuditPipeline:
             for reading in readings
         )
 
-    def _compute_site_eui(self, readings: list[NormalizedUtilityReading], building: BuildingProfile) -> float:
-        total_energy = sum((reading.kwh * KWH_TO_KBTU) + (reading.therms * THERMS_TO_KBTU) for reading in readings)
+    def _compute_site_eui(self, annual: list[AnnualMonth], building: BuildingProfile) -> float:
+        total_energy = sum((reading.kwh * KWH_TO_KBTU) + (reading.therms * THERMS_TO_KBTU) for reading in annual)
         return total_energy / max(building.squareFeet, 1)
 
     def _build_analysis(
         self,
         building: BuildingProfile,
         readings: list[NormalizedUtilityReading],
+        annual: list[AnnualMonth],
         weather,
         prism,
         anomalies: list[ChangepointSignal],
@@ -217,18 +267,14 @@ class AuditPipeline:
     ) -> AnalysisResults:
         flagged_months = {signal.month for signal in anomalies if signal.flagged}
         monthly_breakdown: list[MonthlyBreakdown] = []
-        total_electricity = 0.0
-        total_gas = 0.0
-        total_cost = 0.0
-        total_energy = 0.0
+        total_electricity = sum(row.kwh for row in annual)
+        total_gas = sum(row.therms for row in annual)
+        total_cost = sum(row.cost for row in annual)
+        total_energy = total_electricity * KWH_TO_KBTU + total_gas * THERMS_TO_KBTU
         for reading in readings:
             electric_kbtu = reading.kwh * KWH_TO_KBTU
             gas_kbtu = reading.therms * THERMS_TO_KBTU
             total_kbtu = electric_kbtu + gas_kbtu
-            total_electricity += reading.kwh
-            total_gas += reading.therms
-            total_cost += reading.cost
-            total_energy += total_kbtu
             monthly_breakdown.append(
                 MonthlyBreakdown(
                     month=reading.month,
@@ -245,7 +291,7 @@ class AuditPipeline:
         low = min(monthly_breakdown, key=lambda row: row.totalKbtu)
         seasonal_variation = peak.totalKbtu / max(low.totalKbtu, 1)
 
-        modeled_months = [reading.month for reading in readings if reading.month not in anomaly_months]
+        modeled_months = [row.month for row in annual if row.month not in anomaly_months]
         weighted_rows = [(reading.month, reading.kwh * KWH_TO_KBTU, max(reading.confidence, 0.25)) for reading in readings]
         electric_prism = fit_prism_series(weighted_rows, weather, anomaly_months)
         gas_rows = [(reading.month, reading.therms * THERMS_TO_KBTU, max(reading.confidence, 0.25)) for reading in readings]
@@ -254,8 +300,8 @@ class AuditPipeline:
         electric_baseload, electric_heating, electric_cooling = estimate_prism_components(electric_prism, weather, modeled_months)
         gas_baseload, gas_heating, _gas_cooling = estimate_prism_components(gas_prism, weather, modeled_months)
 
-        electric_actual = sum(reading.kwh * KWH_TO_KBTU for reading in readings if reading.month in modeled_months)
-        gas_actual = sum(reading.therms * THERMS_TO_KBTU for reading in readings if reading.month in modeled_months)
+        electric_actual = sum(row.kwh * KWH_TO_KBTU for row in annual if row.month in modeled_months)
+        gas_actual = sum(row.therms * THERMS_TO_KBTU for row in annual if row.month in modeled_months)
 
         electric_baseload, electric_heating, electric_cooling = self._scale_components_to_total(
             electric_baseload,
@@ -280,7 +326,7 @@ class AuditPipeline:
         heating_percent = (heating_total / max(total_energy, 1)) * 100
         cooling_percent = (cooling_total / max(total_energy, 1)) * 100
         peak_kw_values = [reading.peak_kw for reading in readings if reading.peak_kw is not None]
-        avg_demand = total_electricity / max(len(readings) * 730, 1)
+        avg_demand = sum(reading.kwh for reading in readings) / max(len(readings) * 730, 1)
         load_factor = avg_demand / max(max(peak_kw_values), 1) if peak_kw_values else None
         site_eui = total_energy / max(building.squareFeet, 1)
         excess_cost = max(0.0, (site_eui - peer.median_eui) * building.squareFeet * (total_cost / max(total_energy, 1)))
@@ -300,7 +346,7 @@ class AuditPipeline:
             peakMonth=peak.label,
             lowestMonth=low.label,
             seasonalVariation=round(seasonal_variation, 2),
-            estimatedBaseload=round(baseload_total / max(len(readings), 1), 2),
+            estimatedBaseload=round(baseload_total / 12, 2),
             heatingPercent=round(max(0.0, heating_percent), 1),
             coolingPercent=round(max(0.0, cooling_percent), 1),
             baseloadPercent=round(max(0.0, baseload_percent), 1),
