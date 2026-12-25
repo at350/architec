@@ -133,6 +133,8 @@ class ChangepointSignal(BaseModel):
 class PrismFit(BaseModel):
     base_temperature_f: float
     r_squared: float
+    # Typical monthly difference between the model and the bills, as a part of the mean energy use.
+    cv_rmse: float | None = None
     baseload_kbtu_per_month: float
     heating_slope_kbtu_per_hdd: float
     cooling_slope_kbtu_per_cdd: float
