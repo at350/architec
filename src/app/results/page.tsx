@@ -9,7 +9,9 @@ import { PeerComparison } from "@/components/charts/PeerComparison";
 import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
+import type { MonthlyBreakdown } from "@/lib/analysis";
 import { describeSourceEnergy, describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import { monthlyCsv } from "@/lib/monthly-csv";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
 export default function ResultsPage() {
@@ -62,6 +64,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
     analysis.gasEmissionsTons,
     analysis.fuelMix ? "fuels" : "gas",
   );
+  const fuelName = analysis.fuelMix ? "Fuels" : "Gas";
   const sourceEnergy = describeSourceEnergy(peer?.source_eui, peer?.source_median_eui);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
 
@@ -117,8 +120,15 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
           <MonthlyEnergyChart
             months={analysis.monthlyBreakdown}
             baseload={analysis.estimatedBaseload}
-            fuelName={analysis.fuelMix ? "Fuels" : "Gas"}
+            fuelName={fuelName}
           />
+          <button
+            type="button"
+            onClick={() => downloadCsv(analysis.monthlyBreakdown, fuelName)}
+            className="text-link mt-5 py-2"
+          >
+            Download the monthly numbers (CSV)
+          </button>
         </section>
 
         <section className="panel p-5 sm:p-7" aria-labelledby="peers">
@@ -200,6 +210,15 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
       </section>
     </main>
   );
+}
+
+function downloadCsv(months: MonthlyBreakdown[], fuelName: string) {
+  const url = URL.createObjectURL(new Blob([monthlyCsv(months, fuelName)], { type: "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "architec-monthly-energy.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function headline(siteEUI: number, median: number | undefined) {
