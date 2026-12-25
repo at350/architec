@@ -1,0 +1,49 @@
+# Runs the website, the backend and a database on your computer: docker compose up --build
+# This file is for local use only. The database password is not a secret.
+services:
+  web:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_ELEVENLABS_AGENT_ID: ${NEXT_PUBLIC_ELEVENLABS_AGENT_ID:-}
+    environment:
+      ARCHITEC_BACKEND_URL: http://backend:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:local@db:5432/postgres
+    # The website does not get this file, because it has secrets that only the backend needs.
+    env_file:
+      - path: .env
+        required: false
+    volumes: ["uploads:/app/backend/data/uploads"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: local
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  database:
+  uploads:
