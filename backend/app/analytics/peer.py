@@ -299,20 +299,31 @@ def _weighted_percentile_rank(values: np.ndarray, weights: np.ndarray, target: f
 
 
 def _infer_pba_codes(building: BuildingProfile) -> list[int]:
-    tokens = _normalize_text(f"{building.buildingType} {building.address}")
-    codes = set(DEFAULT_PBA_MAP.get(building.buildingType, []))
+    text = building.buildingType
+    if building.buildingType == "other":
+        # Only the name of a place can tell the use. Street and city names, such as "College St", cannot.
+        name = building.address.split(",")[0]
+        if not re.search(r"\d", name):
+            text = name
+    words = _normalize_text(text)
+    codes: set[int] = set()
     for keywords, pba_codes in TOKEN_PBA_MAP:
-        if any(keyword in tokens for keyword in keywords):
+        if any(re.search(rf"\b{keyword}(s|y|ical)?\b", words) for keyword in keywords):
             codes.update(pba_codes)
+    if building.buildingType != "other" or not codes:
+        codes.update(DEFAULT_PBA_MAP.get(building.buildingType, []))
     return sorted(codes)
 
 
 def _infer_census_division(address: str) -> int | None:
+    """Use the last state in the address, because a street or city can have the name of a different state."""
     normalized = _normalize_text(address)
-    for token, division in STATE_TO_CENSUS_DIVISION.items():
-        if re.search(rf"(^|\s){re.escape(token)}(\s|$)", normalized):
-            return division
-    return None
+    matches = [
+        (match.end(), division)
+        for token, division in STATE_TO_CENSUS_DIVISION.items()
+        for match in re.finditer(rf"\b{re.escape(token)}\b", normalized)
+    ]
+    return max(matches)[1] if matches else None
 
 
 def _normalize_text(text: str) -> str:
