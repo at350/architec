@@ -6,6 +6,7 @@ from datetime import date
 from functools import reduce
 from typing import Callable
 
+from .ai_budget import AIBudgetReached
 from .analytics.annual import (
     MIN_MONTHS_FOR_WEATHER_MODEL,
     AnnualMonth,
@@ -188,8 +189,9 @@ class AuditPipeline:
             )
         except Exception as exc:
             # The text of other errors can contain server details, so it goes only to the log.
-            message = str(exc) if isinstance(exc, AuditInputError) else UNEXPECTED_FAILURE
-            if not isinstance(exc, AuditInputError):
+            has_visitor_text = isinstance(exc, (AuditInputError, AIBudgetReached))
+            message = str(exc) if has_visitor_text else UNEXPECTED_FAILURE
+            if not has_visitor_text:
                 logger.exception("Audit %s failed", audit_id)
             self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
