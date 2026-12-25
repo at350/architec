@@ -123,13 +123,20 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
             baseload={analysis.estimatedBaseload}
             fuelName={fuelName}
           />
-          <button
-            type="button"
-            onClick={() => downloadCsv(analysis.monthlyBreakdown, fuelName)}
-            className="text-link mt-5 py-2"
-          >
-            Download the monthly numbers (CSV)
-          </button>
+          <div className="mt-5 flex flex-wrap gap-x-8">
+            {!isDemo && (
+              <Link href="/results/numbers" className="text-link py-2">
+                Correct the numbers from your bills
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => downloadCsv(analysis.monthlyBreakdown, fuelName)}
+              className="text-link py-2"
+            >
+              Download the monthly numbers (CSV)
+            </button>
+          </div>
         </section>
 
         <section className="panel p-5 sm:p-7" aria-labelledby="peers">
