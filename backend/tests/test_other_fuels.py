@@ -1,5 +1,6 @@
 import unittest
 
+from backend.app.analytics.costs import fill_missing_costs
 from backend.app.analytics.emissions import fuel_tons
 from backend.app.analytics.fuels import fuel_mix, spread_deliveries
 from backend.app.analytics.source_energy import source_kbtu
@@ -78,6 +79,45 @@ class OtherFuelTests(unittest.TestCase):
         analysis = saved(run_audit(ocr_readings() + steam), "save_analysis")
         self.assertAlmostEqual(analysis.totalGas, gas_therms + 12 * 119.4, delta=1)
         self.assertAlmostEqual(analysis.fuelMix["steam"], 12 * 119.4 / analysis.totalGas, places=2)
+
+    def test_missing_cost_uses_the_published_price_of_the_fuel(self):
+        warnings = []
+        bills = fill_missing_costs(
+            [
+                read(month="2025-01", kwh=1000, cost=200),
+                oil("2025-01", 100, None),
+                read(month="2025-02", propane_gallons=100),
+                read(month="2025-03", steam_thousand_pounds=10),
+            ],
+            warnings,
+        )
+        # $20.07, $17.96 and $14.11 per million Btu.
+        self.assertAlmostEqual(bills[1].cost, 13.8 * 20.07, delta=0.1)
+        self.assertAlmostEqual(bills[2].cost, 9.2 * 17.96, delta=0.1)
+        self.assertAlmostEqual(bills[3].cost, 11.94 * 14.11, delta=0.1)
+        self.assertEqual(len(warnings), 3)
+        self.assertIn("fuel oil bills for 2025-01. The cost is an estimate", warnings[0])
+        self.assertIn("2018 (U.S. Energy Information Administration)", warnings[2])
+
+    def test_missing_cost_uses_the_price_on_the_other_bills_of_the_same_fuel(self):
+        warnings = []
+        bills = fill_missing_costs([oil("2025-01", 100, 500), oil("2025-03", 200, None)], warnings)
+        self.assertAlmostEqual(bills[1].cost, 1000, delta=0.1)
+        self.assertIn("the prices on your other bills", warnings[0])
+
+    def test_oil_price_does_not_change_the_estimate_for_electricity(self):
+        bills = fill_missing_costs(
+            [read(month="2025-01", kwh=1000, cost=200), oil("2025-01", 100, 5000), read(month="2025-02", kwh=500)], []
+        )
+        self.assertAlmostEqual(bills[2].cost, 100, delta=0.1)
+
+    def test_missing_cost_of_a_bill_with_two_fuels(self):
+        warnings = []
+        bills = fill_missing_costs(
+            [read(month="2025-01", kwh=1000, cost=200), read(month="2025-02", kwh=500, steam_thousand_pounds=10)], warnings
+        )
+        self.assertAlmostEqual(bills[1].cost, 100 + 11.94 * 14.11, delta=0.2)
+        self.assertEqual(len(warnings), 2)
 
     def test_mix_changes_emissions_and_source_energy(self):
         mix = {"gas": 0.5, "fuel_oil": 0.5}
