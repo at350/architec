@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 
 import type { AuditResultsBundle } from "@/lib/audit-api";
 import { proxyToAudit } from "@/lib/audit-access";
-import { buildSolarVisualization, buildVisualizationResponse } from "@/lib/google-solar";
 import { fetchVisualizationEntrances } from "@/lib/osm-entrances";
+import { buildSolarEstimate, buildVisualizationResponse } from "@/lib/solar-estimate";
 import { buildThermalVisualization } from "@/lib/visualization";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ auditId: string }> }) {
@@ -20,7 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ aud
 
   const results = (await response.json()) as AuditResultsBundle;
   const thermal = buildThermalVisualization(results);
-  const solar = await buildSolarVisualization(results);
+  const solar = buildSolarEstimate(results);
   const entrances = await fetchVisualizationEntrances(
     results.building.lat,
     results.building.lng,
