@@ -4,6 +4,7 @@ import json
 import uuid
 from dataclasses import dataclass
 
+from ..ai_budget import AIBudget
 from ..analytics.financials import build_financial_projection
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
 from ..config import settings
@@ -70,8 +71,9 @@ class CandidateMeasure:
 
 
 class ReasoningService:
-    def __init__(self, gemini_api_key: str, model: str) -> None:
+    def __init__(self, gemini_api_key: str, model: str, budget: AIBudget | None = None) -> None:
         self.gemini_api_key = gemini_api_key
+        self.budget = budget
         self.model = model
 
     def diagnose(
@@ -394,7 +396,7 @@ Structured context:
             "generationConfig": generation_config,
         }
         parsed = generate_content(
-            api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload
+            api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload, budget=self.budget
         )
         try:
             text = response_text(parsed)

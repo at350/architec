@@ -55,6 +55,13 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    # Add other keys as needed, such as NOAA_API_TOKEN
    ```
 
+   The backend stops AI calls when their cost in a calendar month reaches $50. Audits then use the calculated report, but they cannot read scanned bills. If you change the model, change the prices also.
+   ```bash
+   AUDITAI_MONTHLY_AI_LIMIT_USD=50
+   AUDITAI_AI_INPUT_USD_PER_MILLION=1.50
+   AUDITAI_AI_OUTPUT_USD_PER_MILLION=7.50
+   ```
+
    The maps need no key. To use a different map provider, or one that you host, set these addresses to MapLibre styles that use the OpenMapTiles data format:
    ```bash
    NEXT_PUBLIC_MAP_STYLE_LIGHT=https://tiles.openfreemap.org/styles/positron
