@@ -155,6 +155,7 @@ export default function AuditWizard() {
     skipNextAutocompleteRef.current = true;
     setAddressSearch(feature.full_address);
     setLocationSuggestions([]);
+    setIsSearchingLocation(false);
     setLocationError("");
     setBuildingInfo({
       address: feature.full_address,
@@ -169,14 +170,10 @@ export default function AuditWizard() {
 
     if (skipNextAutocompleteRef.current) {
       skipNextAutocompleteRef.current = false;
-      setIsSearchingLocation(false);
       return;
     }
 
     if (query.length < 3) {
-      setLocationSuggestions([]);
-      setIsSearchingLocation(false);
-      setLocationError("");
       return;
     }
 
@@ -427,6 +424,10 @@ export default function AuditWizard() {
                         onChange={(event) => {
                           skipNextAutocompleteRef.current = false;
                           setAddressSearch(event.target.value);
+                          if (event.target.value.trim().length < 3) {
+                            setLocationSuggestions([]);
+                            setIsSearchingLocation(false);
+                          }
                           if (locationError) {
                             setLocationError("");
                           }
