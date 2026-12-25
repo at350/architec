@@ -12,6 +12,7 @@ from .analytics.annual import (
     missing_calendar_months,
 )
 from .analytics.anomaly import detect_anomalies
+from .analytics.costs import fill_missing_costs
 from .analytics.peer import PeerClusterService
 from .analytics.prism import (
     KWH_TO_KBTU,
@@ -205,7 +206,7 @@ class AuditPipeline:
         empty_months = sorted(set(without_energy) - {reading.month for reading in readings})
         if empty_months and readings:
             warnings.append(f"The bills for {', '.join(empty_months)} show no energy use. The results do not include them.")
-        for reading in readings:
+        for reading in fill_missing_costs(readings, warnings):
             by_month.setdefault(reading.month, []).append(
                 NormalizedUtilityReading(
                     month=reading.month,
