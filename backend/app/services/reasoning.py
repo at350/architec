@@ -1084,7 +1084,7 @@ def _build_recommendation_inputs(
     summer_spikiness = _clamp((analysis.seasonalVariation - 1.15) / 1.5, 0.0, 1.0)
     lighting_factor = {"led": 0.15, "mixed": 0.55, "fluorescent": 0.95}.get(building.lightingType, 0.45)
     implementation_scale = _clamp(0.85 + (building.squareFeet / 500000) + (building.floors * 0.025), 0.85, 2.0)
-    annual_peak_kw = analysis.totalElectricity / max(len(analysis.monthlyBreakdown) * 730 * max(analysis.loadFactor or 0.6, 0.1), 1)
+    annual_peak_kw = analysis.totalElectricity / max(8760 * max(analysis.loadFactor or 0.6, 0.1), 1)
     anomaly_factor = _clamp(sum(1 for signal in anomalies if signal.flagged) / 4, 0.0, 1.0)
     institutional_factor = 1.0 if "institutional" in peer.cluster_label.lower() or "university" in peer.archetype_label.lower() else 0.0
     return RecommendationModelInputs(
