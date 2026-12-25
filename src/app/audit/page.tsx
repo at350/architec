@@ -15,6 +15,7 @@ import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
+import { messageForError, requestJson } from "@/lib/audit-request";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
 
@@ -91,6 +92,8 @@ export default function AuditWizard() {
   const skipNextAutocompleteRef = useRef(false);
   const cancelAutocompleteRef = useRef<() => void>(() => {});
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const addressInputRef = useRef<HTMLInputElement>(null);
+  const suggestionListRef = useRef<HTMLUListElement>(null);
 
   const stageToIndex: Record<AuditStatus["stage"], number> = {
     created: 0,
@@ -220,70 +223,42 @@ export default function AuditWizard() {
     setAnalysisError("");
 
     try {
-      const createResponse = await fetch("/api/audits", {
+      const { audit_id: auditId } = await requestJson<{ audit_id: string }>("/api/audits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ building: buildingInfo }),
       });
-      const createData = await createResponse.json();
-      if (!createResponse.ok) {
-        throw new Error(createData.error || createData.detail || "Failed to create audit");
-      }
-
-      const auditId = createData.audit_id as string;
       setAuditId(auditId);
 
       const uploadFormData = new FormData();
       files.forEach((file) => uploadFormData.append("files", file));
       setAnalysisStage(1);
-      const uploadResponse = await fetch(`/api/audits/${auditId}/files`, {
-        method: "POST",
-        body: uploadFormData,
-      });
-      const uploadData = await uploadResponse.json();
-      if (!uploadResponse.ok) {
-        throw new Error(uploadData.error || uploadData.detail || "Failed to upload utility files");
-      }
+      await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
 
-      const runResponse = await fetch(`/api/audits/${auditId}/run`, { method: "POST" });
-      const runData = await runResponse.json();
-      if (!runResponse.ok) {
-        throw new Error(runData.error || runData.detail || "Failed to queue audit");
-      }
+      await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
 
       await waitForAudit({
-        getStatus: async () => {
-          const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
-          const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
-          if (!statusResponse.ok) {
-            throw new Error(statusData.detail || "Failed to fetch audit status");
-          }
-          return statusData;
-        },
+        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
         onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
       });
 
-      const resultsResponse = await fetch(`/api/audits/${auditId}/results`, { cache: "no-store" });
-      const resultsData = await resultsResponse.json();
-      if (!resultsResponse.ok) {
-        throw new Error(resultsData.error || resultsData.detail || "Failed to fetch audit results");
-      }
-
-      setAuditResults(resultsData as AuditResultsBundle);
+      setAuditResults(
+        await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" }),
+      );
       setAnalysisStage(4);
 
       setTimeout(() => {
         router.push("/results");
       }, 900);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Analysis failed";
-      setAnalysisError(message);
+      setAnalysisError(messageForError(error));
       setIsSubmitting(false);
     }
   };
 
   const goToStep = (step: number) => {
     setShowStepError(false);
+    setAnalysisError("");
     setActiveStep(step);
     // Moves the keyboard and the screen reader to the new step.
     requestAnimationFrame(() => stepHeadingRef.current?.focus());
@@ -300,6 +275,30 @@ export default function AuditWizard() {
       return;
     }
     goToStep(activeStep + 1);
+  };
+
+  /** Arrow keys move between the address field and the list. Escape closes the list. */
+  const handleSuggestionKeys = (event: React.KeyboardEvent) => {
+    const options = Array.from(suggestionListRef.current?.querySelectorAll("button") ?? []);
+    if (options.length === 0) {
+      return;
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setLocationSuggestions([]);
+      addressInputRef.current?.focus();
+      return;
+    }
+
+    const current = options.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      options[Math.min(current + 1, options.length - 1)].focus();
+    } else if (event.key === "ArrowUp" && current !== -1) {
+      event.preventDefault();
+      (current === 0 ? addressInputRef.current : options[current - 1])?.focus();
+    }
   };
 
   if (isSubmitting) {
@@ -360,13 +359,14 @@ export default function AuditWizard() {
           </h1>
 
           {activeStep === 0 && (
-            <div className="mt-4">
+            <div className="mt-4" onKeyDown={handleSuggestionKeys}>
               <p className="max-w-xl text-lg text-body">
                 Type the street address or the name of the building, then push Search and select it in the list.
               </p>
 
               <form onSubmit={handleGeocode} className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <input
+                  ref={addressInputRef}
                   type="text"
                   value={addressSearch}
                   onChange={(event) => {
@@ -390,8 +390,13 @@ export default function AuditWizard() {
                 </button>
               </form>
 
+              <p role="status" className="sr-only">
+                {locationSuggestions.length > 0 &&
+                  `${locationSuggestions.length} found. Use the arrow keys to select your building.`}
+              </p>
+
               {locationSuggestions.length > 0 && (
-                <ul className="panel mt-3 overflow-hidden py-1.5" aria-label="Buildings found">
+                <ul ref={suggestionListRef} className="panel mt-3 overflow-hidden py-1.5" aria-label="Buildings found">
                   {locationSuggestions.map((feature, index) => (
                     <li key={`${feature.id}-${index}`}>
                       <button
@@ -399,6 +404,8 @@ export default function AuditWizard() {
                         onClick={() => {
                           setShowStepError(false);
                           selectLocation(feature);
+                          // The list closes, so the keyboard goes back to the field.
+                          addressInputRef.current?.focus();
                         }}
                         className="w-full cursor-pointer px-4 py-3 text-left hover:bg-page focus-visible:-outline-offset-2"
                       >
