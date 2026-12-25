@@ -8,8 +8,11 @@ import { useCallback, useState } from "react";
 
 import { AuditTerminal } from "@/components/site/AuditTerminal";
 import { IntroOverlay, useIntroSeen } from "@/components/site/IntroOverlay";
+import { LandingNavbar } from "@/components/site/LandingNavbar";
 import { AnimateIn, StaggerGrid, StaggerItem } from "@/components/ui/AnimateIn";
 import { TypewriterCycle } from "@/components/ui/TypewriterCycle";
+
+import "./landing.css";
 
 const stats = [
   { value: "$15K–$50K", label: "Traditional audit cost" },
@@ -40,7 +43,7 @@ const steps = [
     num: "04",
     tag: "report",
     title: "Interactive 3D Report",
-    desc: "Explore a digital twin with high-fidelity solar heatmaps and volumetric thermal plumes showing energy loss and upgrade potential.",
+    desc: "Explore a digital twin with estimated solar heatmaps and volumetric thermal plumes showing energy loss and upgrade potential.",
   },
 ];
 
@@ -79,7 +82,7 @@ const features = [
     num: "06",
     tag: "visualization",
     title: "3D Digital Twin",
-    desc: "Explore your interactive 3D audit with precision solar potential heatmaps and volumetric plumes showing heat loss.",
+    desc: "Explore your interactive 3D audit with estimated solar potential heatmaps and volumetric plumes showing heat loss.",
   },
   {
     num: "07",
@@ -131,7 +134,8 @@ export default function Home() {
   });
 
   return (
-    <main className="relative overflow-hidden">
+    <main className="landing relative overflow-hidden">
+      <LandingNavbar />
       <IntroOverlay onSplitting={handleSplitting} onDone={handleDone} />
       {/* ─── Hero ─────────────────────────────────────────── */}
       <section className="relative min-h-screen overflow-hidden">

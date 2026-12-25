@@ -39,8 +39,19 @@ class BuildingProfile(BaseModel):
     occupancy: int = Field(default=100, ge=0, le=100)
 
 
+class NewBuildingProfile(BuildingProfile):
+    """Limits for new audits. They are not in BuildingProfile, because saved audits must still open."""
+
+    # The search finds only U.S. addresses. The latitudes include Hawaii, Puerto Rico and Alaska.
+    lat: float = Field(ge=17, le=72)
+    lng: float = Field(ge=-180, le=-64)
+    squareFeet: int = Field(ge=100, le=20_000_000)
+    floors: int = Field(ge=1, le=200)
+    operatingHours: int = Field(ge=1, le=168)
+
+
 class CreateAuditRequest(BaseModel):
-    building: BuildingProfile
+    building: NewBuildingProfile
 
 
 class CreateAuditResponse(BaseModel):
@@ -107,7 +118,8 @@ class WeatherMonthFeature(BaseModel):
     cdd: float
     station_id: str
     station_name: str
-    source: Literal["noaa", "climate_zone_fallback"] = "climate_zone_fallback"
+    # "climate_zone_fallback" is only in audits from before the climate normals.
+    source: Literal["noaa", "climate_normals", "climate_zone_fallback"] = "climate_normals"
 
 
 class ChangepointSignal(BaseModel):
