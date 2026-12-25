@@ -76,7 +76,7 @@ export function UpgradeStory({ recommendations }: { recommendations: ECMRecommen
         <div className="max-lg:contents lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <XrayBuilding
             system={system}
-            className="sticky top-0 z-10 h-[46svh] bg-linear-to-b from-ink from-90% to-transparent lg:h-svh lg:bg-none"
+            className="sticky top-0 z-10 h-[46svh] bg-ink max-lg:mask-b-from-90% lg:h-svh"
           />
         </div>
 

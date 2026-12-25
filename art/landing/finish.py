@@ -76,6 +76,11 @@ for name in ("solid", "air", "heat", "power", "steam"):
         orange = np.concatenate([level * 1.05, level**2 * 0.56, level**3 * 0.3], axis=2)
         color = color * (1 - hot) + orange * hot
     light = glow(picture(color), (12, 50, 170), 0.9 if name != "solid" else 0.4, 0.5)
-    # The page has the same dark color, so the edges of the picture must not be darker.
-    page = np.array([18, 25, 28], np.float32) / 255
-    save(picture(np.maximum(1 - (1 - color) * (1 - light), page)), f"building-{name}", 82)
+    color = 1 - (1 - color) * (1 - light)
+    # The ground becomes the color of the page before the edge of the picture. The page shows the
+    # lighter of the two colors, so a color that is a little darker than the page has no visible edge.
+    page = np.array([17, 23, 26], np.float32) / 255
+    rows, columns = np.mgrid[-1 : 1 : color.shape[0] * 1j, -1 : 1 : color.shape[1] * 1j]
+    fade = np.clip((np.hypot(rows, columns) - 0.5) / 0.48, 0, 1)[..., None]
+    color = color + (page - color) * fade**2 * (3 - 2 * fade)
+    save(picture(np.maximum(color, page)), f"building-{name}", 82)
