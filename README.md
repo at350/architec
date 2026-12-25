@@ -91,6 +91,8 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    GEOCODER_USER_AGENT="Architec/1.0 (energy audit web app)"
    ```
 
+   The backend writes a log line for each step of an audit, without data from the bills. Set `AUDITAI_LOG_LEVEL=WARNING` to see only problems.
+
 3. **Run the Application**:
    Open two terminals from the repository root:
 

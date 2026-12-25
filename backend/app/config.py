@@ -65,6 +65,7 @@ class Settings:
     ocr_model: str = os.getenv("AUDITAI_OCR_MODEL", "gemini-3.8-flash")
     reasoning_model: str = os.getenv("AUDITAI_REASONING_MODEL", "gemini-3.8-flash")
     max_workers: int = int(os.getenv("AUDITAI_MAX_WORKERS", "2"))
+    log_level: str = os.getenv("AUDITAI_LOG_LEVEL", "INFO").upper()
     prod: bool = _env_bool("PROD", True)
 
 

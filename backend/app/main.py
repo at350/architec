@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
@@ -18,6 +19,9 @@ from .services.reasoning import ReasoningService
 from .storage import DocumentStorageService
 from .services.weather import WeatherService
 
+
+# Without this, Python drops all messages below the level WARNING.
+logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(title=settings.app_name)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)

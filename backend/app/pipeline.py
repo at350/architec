@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Callable
@@ -94,6 +95,7 @@ class AuditPipeline:
     ) -> None:
         building = self.repository.get_building(audit_id)
         warnings: list[str] = []
+        started = time.monotonic()
         try:
             normalized = read_bills(audit_id, warnings)
             self.repository.save_normalized_readings(audit_id, normalized)
@@ -188,6 +190,8 @@ class AuditPipeline:
                 logger.exception("Audit %s failed", audit_id)
             self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
+        finally:
+            logger.info("Audit %s stopped after %.1f seconds", audit_id, time.monotonic() - started)
 
     def _read_documents(self, audit_id: str, warnings: list[str]) -> list[NormalizedUtilityReading]:
         self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)

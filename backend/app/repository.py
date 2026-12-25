@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -28,6 +29,8 @@ from .schemas import (
 )
 from .storage import DocumentStorageService
 
+
+logger = logging.getLogger(__name__)
 
 # Longer than some missed heartbeats of the job queue.
 INTERRUPTED_AFTER = timedelta(seconds=90)
@@ -159,6 +162,8 @@ class AuditRepository:
             (status, stage, progress, json.dumps(merged_warnings), error, json.dumps(merged_metadata), now_iso(), audit_id),
         )
         self.conn.commit()
+        # No error text or file names, because they can contain customer data.
+        logger.info("Audit %s: status %s, step %s, %d warnings", audit_id, status, stage, len(merged_warnings))
 
     def keep_alive(self, audit_ids: list[str]) -> None:
         """Record that this server still has these audits in its job queue."""
