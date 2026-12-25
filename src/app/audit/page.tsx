@@ -88,6 +88,8 @@ export default function AuditWizard() {
   const [stepError, setStepError] = useState("");
   const skipNextAutocompleteRef = useRef(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const addressInputRef = useRef<HTMLInputElement>(null);
+  const suggestionListRef = useRef<HTMLUListElement>(null);
 
   const stageToIndex: Record<AuditStatus["stage"], number> = {
     created: 0,
@@ -304,6 +306,30 @@ export default function AuditWizard() {
     goToStep(activeStep + 1);
   };
 
+  /** Arrow keys move between the address field and the list. Escape closes the list. */
+  const handleSuggestionKeys = (event: React.KeyboardEvent) => {
+    const options = Array.from(suggestionListRef.current?.querySelectorAll("button") ?? []);
+    if (options.length === 0) {
+      return;
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setLocationSuggestions([]);
+      addressInputRef.current?.focus();
+      return;
+    }
+
+    const current = options.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      options[Math.min(current + 1, options.length - 1)].focus();
+    } else if (event.key === "ArrowUp" && current !== -1) {
+      event.preventDefault();
+      (current === 0 ? addressInputRef.current : options[current - 1])?.focus();
+    }
+  };
+
   const showInvalid = (field: string) =>
     stepError !== "" && checkStep(buildingInfo, activeStep).invalidFields.includes(field);
 
@@ -365,13 +391,14 @@ export default function AuditWizard() {
           </h1>
 
           {activeStep === 0 && (
-            <div className="mt-4">
+            <div className="mt-4" onKeyDown={handleSuggestionKeys}>
               <p className="max-w-xl text-lg text-body">
                 Type the street address or the name of the building, then select it in the list.
               </p>
 
               <form onSubmit={handleGeocode} className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <input
+                  ref={addressInputRef}
                   type="text"
                   value={addressSearch}
                   onChange={(event) => {
@@ -391,8 +418,13 @@ export default function AuditWizard() {
                 </button>
               </form>
 
+              <p role="status" className="sr-only">
+                {locationSuggestions.length > 0 &&
+                  `${locationSuggestions.length} found. Use the arrow keys to select your building.`}
+              </p>
+
               {locationSuggestions.length > 0 && (
-                <ul className="panel mt-3 overflow-hidden py-1.5" aria-label="Buildings found">
+                <ul ref={suggestionListRef} className="panel mt-3 overflow-hidden py-1.5" aria-label="Buildings found">
                   {locationSuggestions.map((feature, index) => (
                     <li key={`${feature.id}-${index}`}>
                       <button
@@ -400,6 +432,8 @@ export default function AuditWizard() {
                         onClick={() => {
                           setStepError("");
                           selectLocation(feature);
+                          // The list closes, so the keyboard goes back to the field.
+                          addressInputRef.current?.focus();
                         }}
                         className="w-full cursor-pointer px-4 py-3 text-left hover:bg-page focus-visible:-outline-offset-2"
                       >
