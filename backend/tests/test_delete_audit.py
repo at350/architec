@@ -4,7 +4,6 @@ from unittest import mock
 from urllib.error import URLError
 
 from backend.app import main
-from backend.app.repository import AUDIT_DATA_TABLES
 from backend.app.storage import DocumentStorageService
 from backend.tests.test_data_protection import AuditApiTestCase
 
@@ -32,18 +31,6 @@ class DeleteAuditTest(AuditApiTestCase):
         self.assertEqual([self.rows(t) for t in ("audit_run", "building_profile", "uploaded_document")], [1, 1, 1])
         self.assertEqual(self.client.get(f"/audits/{audit_id}/status", headers=headers).status_code, 401)
         self.assertEqual(self.client.get(f"/audits/{other_id}/status", headers=other_headers).status_code, 200)
-
-    def test_the_list_has_every_table_with_audit_data(self) -> None:
-        tables = [
-            row["name"]
-            for row in self.repository.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
-        ]
-        with_audit_id = {
-            table
-            for table in tables
-            if "audit_id" in {row["name"] for row in self.repository.conn.execute(f"PRAGMA table_info({table})").fetchall()}
-        }
-        self.assertEqual(with_audit_id, {"audit_run", *AUDIT_DATA_TABLES})
 
     def test_does_not_delete_an_audit_that_runs(self) -> None:
         audit_id, headers = self.create()

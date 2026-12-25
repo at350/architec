@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
@@ -8,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .ai_budget import AIBudget
 from .analytics.peer import PeerClusterService
+from .cleanup import start_cleanup
 from .config import settings
 from .db import connect, init_db
 from .limits import MEGABYTE, BodyLimitMiddleware, detect_file_type
@@ -22,9 +25,21 @@ from .services.weather import WeatherService
 from .usage import DailyLimitReached, VisitorUsage, normalize_visitor
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("auditai.api")
 
-app = FastAPI(title=settings.app_name)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.keep_audits_days <= 0:
+        yield
+        return
+    max_age = timedelta(days=settings.keep_audits_days)
+    stop = start_cleanup(lambda: repository.delete_audits_older_than(max_age))
+    yield
+    stop.set()
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.add_middleware(BodyLimitMiddleware)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
 conn = connect(settings.database_url or settings.database_path)
@@ -196,7 +211,7 @@ def delete_audit(audit_id: str) -> None:
         raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then delete it.")
     try:
         repository.delete_audit(audit_id)
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         logger.exception("Audit %s could not be deleted", audit_id)
         raise HTTPException(status_code=503, detail="The audit could not be deleted. Try again in a few minutes.") from exc
 

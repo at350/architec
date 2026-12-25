@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib import error, parse, request
 
+from .schemas import UploadedDocument
+
 logger = logging.getLogger(__name__)
 
 # The visitor gets this text. The details, which name the storage service, go only to the server log.
@@ -82,15 +84,26 @@ class DocumentStorageService:
                 warnings=warnings,
             )
 
-    def delete_audit(self, audit_id: str, object_paths: list[str]) -> None:
-        """Delete all files of an audit. Raises if the copies in Supabase cannot be deleted."""
-        if object_paths and self.supabase_url and self.supabase_service_role_key:
-            self._delete_from_supabase(object_paths)
-        shutil.rmtree(self.upload_dir / audit_id, ignore_errors=True)
+    def delete_audit_files(self, audit_id: str, documents: list[UploadedDocument]) -> None:
+        """Delete all copies of the files of an audit. Raise an error if a copy can still exist."""
+        objects: dict[str, list[str]] = {}
+        for document in documents:
+            # An upload that failed for us can still have stored the file.
+            if document.storage_object_path and (self.supabase_service_role_key or document.storage_provider == "supabase"):
+                bucket = document.storage_bucket or self.supabase_storage_bucket
+                objects.setdefault(bucket, []).append(document.storage_object_path)
+        for bucket, object_paths in objects.items():
+            self._delete_from_supabase(bucket=bucket, object_paths=object_paths)
 
-    def _delete_from_supabase(self, object_paths: list[str]) -> None:
+        directory = self.upload_dir / audit_id
+        if directory.exists():
+            shutil.rmtree(directory)
+
+    def _delete_from_supabase(self, *, bucket: str, object_paths: list[str]) -> None:
+        if not self.supabase_url or not self.supabase_service_role_key:
+            raise RuntimeError("Supabase is not set up, so its copies of the files cannot be deleted")
         req = request.Request(
-            f"{self.supabase_url}/storage/v1/object/{self.supabase_storage_bucket}",
+            f"{self.supabase_url}/storage/v1/object/{bucket}",
             method="DELETE",
             data=json.dumps({"prefixes": object_paths}).encode("utf-8"),
             headers={
@@ -99,8 +112,11 @@ class DocumentStorageService:
                 "Content-Type": "application/json",
             },
         )
-        with request.urlopen(req, timeout=60):
-            pass
+        try:
+            with request.urlopen(req, timeout=60):
+                pass
+        except error.HTTPError as exc:
+            raise RuntimeError(exc.read().decode("utf-8")) from exc
 
     def _upload_to_supabase(self, *, object_path: str, mime_type: str, content: bytes) -> None:
         encoded_path = "/".join(parse.quote(part, safe="") for part in object_path.split("/"))

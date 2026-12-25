@@ -14,6 +14,10 @@ import pandas as pd
 MICRODATA_URL = "https://www.eia.gov/consumption/commercial/data/2018/xls/cbecs2018_final_public.csv"
 CODEBOOK_URL = "https://www.eia.gov/consumption/commercial/data/2018/xls/2018microdata_codebook.xlsx"
 
+# Source energy for each unit of site energy: electricity, gas, fuel oil and district heat (steam).
+# Use the same values as backend/app/analytics/source_energy.py.
+SOURCE_SITE_RATIOS = {"ELBTU": 2.80, "NGBTU": 1.05, "FKBTU": 1.01, "DHBTU": 1.20}
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build a reduced CBECS 2018 peer benchmark dataset.")
@@ -53,11 +57,13 @@ def _download_if_needed(url: str, download_dir: Path) -> Path:
 
 
 def _build_reduced_dataset(microdata_path: Path, value_maps: dict[str, dict[int, str]]) -> pd.DataFrame:
-    usecols = ["PBA", "CENDIV", "PUBCLIM", "SQFT", "NFLOOR", "YRCONC", "WKHRS", "OCCUPYP", "FINALWT", "MFBTU"]
+    usecols = ["PBA", "CENDIV", "PUBCLIM", "SQFT", "NFLOOR", "YRCONC", "WKHRS", "OCCUPYP", "FINALWT", "MFBTU", *SOURCE_SITE_RATIOS]
     df = pd.read_csv(microdata_path, usecols=usecols)
     df = df[(df["PBA"] != 1) & (df["SQFT"] > 0) & (df["FINALWT"] > 0) & (df["MFBTU"] > 0)].copy()
 
     df["site_eui"] = df["MFBTU"] / df["SQFT"]
+    source_btu = sum(df[column].fillna(0) * ratio for column, ratio in SOURCE_SITE_RATIOS.items())
+    df["source_eui"] = source_btu / df["SQFT"]
     df["floor_count"] = df["NFLOOR"].map(_normalize_floor_count)
     df["pba_code"] = df["PBA"].astype(int)
     df["cendiv"] = df["CENDIV"].astype(int)
@@ -81,6 +87,7 @@ def _build_reduced_dataset(microdata_path: Path, value_maps: dict[str, dict[int,
             "OCCUPYP",
             "site_eui",
             "FINALWT",
+            "source_eui",
         ]
     ].rename(
         columns={
@@ -94,6 +101,7 @@ def _build_reduced_dataset(microdata_path: Path, value_maps: dict[str, dict[int,
 
     reduced["site_eui"] = reduced["site_eui"].round(4)
     reduced["weight"] = reduced["weight"].round(4)
+    reduced["source_eui"] = reduced["source_eui"].round(4)
     return reduced
 
 

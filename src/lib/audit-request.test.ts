@@ -45,3 +45,20 @@ test("an unexpected error does not show its internal text", () => {
   assert.doesNotMatch(messageForError(new TypeError("x is undefined")), /undefined/);
   assert.equal(messageForError(new VisitorError("No bill data.")), "No bill data.");
 });
+
+test("only a service that does not answer is a temporary problem", async () => {
+  const isTemporary = async (answer: () => Response) => {
+    answerWith(answer);
+    const error = await requestJson("/api/audits/a/status").catch((reason: unknown) => reason);
+    assert.ok(error instanceof VisitorError);
+    return error.temporary;
+  };
+  assert.equal(await isTemporary(() => new Response("{}", { status: 503 })), true);
+  assert.equal(
+    await isTemporary(() => {
+      throw new TypeError("Failed to fetch");
+    }),
+    true,
+  );
+  assert.equal(await isTemporary(() => new Response("{}", { status: 401 })), false);
+});
