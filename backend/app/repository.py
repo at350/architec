@@ -30,7 +30,22 @@ from .schemas import (
 from .storage import DocumentStorageService
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("auditai.repository")
+
+# Every table with an audit_id column. A test fails if a new one is not in this list.
+AUDIT_TABLES = (
+    "uploaded_document",
+    "utility_reading_raw",
+    "utility_reading_normalized",
+    "weather_monthly_features",
+    "peer_cluster_assignment",
+    "analytics_output",
+    "diagnostic_hypothesis",
+    "ecm_recommendation",
+    "financial_projection",
+    "audit_report",
+    "audit_run",
+)
 
 # Longer than some missed heartbeats of the job queue.
 INTERRUPTED_AFTER = timedelta(seconds=90)
@@ -93,6 +108,34 @@ class AuditRepository:
         if row is None or not row["access_token_hash"]:
             return False
         return hmac.compare_digest(row["access_token_hash"], hash_access_token(token))
+
+    def delete_audits_older_than(self, age: timedelta) -> int:
+        """Delete the audits that are older than this, with their bills. Return how many were deleted."""
+        now = datetime.now(UTC)
+        rows = self.conn.execute(
+            """
+            SELECT audit_id, building_id FROM audit_run
+            WHERE created_at < ? AND NOT ((status = 'running' OR stage = 'queued') AND updated_at > ?)
+            """,
+            ((now - age).isoformat(), (now - INTERRUPTED_AFTER).isoformat()),
+        ).fetchall()
+        deleted = 0
+        for row in rows:
+            try:
+                self._delete_audit(row["audit_id"], row["building_id"])
+                deleted += 1
+            except Exception:
+                # The rows stay, so the next cleanup tries again.
+                logger.exception("Could not delete the old audit %s", row["audit_id"])
+        return deleted
+
+    def _delete_audit(self, audit_id: str, building_id: str) -> None:
+        # Files first, because only the rows tell where the files are.
+        self.storage_service.delete_audit_files(audit_id, self.list_documents(audit_id))
+        for table in AUDIT_TABLES:
+            self.conn.execute(f"DELETE FROM {table} WHERE audit_id = ?", (audit_id,))
+        self.conn.execute("DELETE FROM building_profile WHERE building_id = ?", (building_id,))
+        self.conn.commit()
 
     def save_uploaded_bytes(self, audit_id: str, filename: str, mime_type: str, content: bytes) -> UploadedDocument:
         document_id = str(uuid.uuid4())

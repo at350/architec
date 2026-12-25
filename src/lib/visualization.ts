@@ -58,7 +58,6 @@ export type SolarVisualization = {
     sunshineQuantiles: number[];
     maxArrayPanelsCount: number;
     maxArrayAreaMeters2: number;
-    maxSunshineHoursPerYear: number;
     estimatedAnnualKwh: number;
     estimatedAnnualSavingsUsd: number;
   };

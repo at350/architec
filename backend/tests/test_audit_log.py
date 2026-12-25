@@ -14,7 +14,7 @@ class AuditLogTests(test_database.DatabaseTestCase):
         ocr = MagicMock()
         ocr.extract.side_effect = AIBudgetReached
         pipeline = AuditPipeline(self.repository, ocr, MagicMock(), MagicMock(), MagicMock())
-        with self.assertLogs("backend.app", "INFO") as logs, self.assertRaises(AIBudgetReached):
+        with self.assertLogs(level="INFO") as logs, self.assertRaises(AIBudgetReached):
             pipeline.run(audit_id)
         text = "\n".join(logs.output)
         self.assertIn(f"Audit {audit_id}: status running, step ocr", text)

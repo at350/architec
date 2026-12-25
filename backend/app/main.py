@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
+from datetime import timedelta
 from pathlib import Path
 from threading import Lock
 
@@ -12,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .ai_budget import AIBudget
 from .analytics.peer import PeerClusterService
+from .cleanup import start_cleanup
 from .config import settings
 from .db import connect, init_db
 from .limits import MEGABYTE, BodyLimitMiddleware, detect_file_type
@@ -29,7 +31,19 @@ from .usage import DailyLimitReached, VisitorUsage, normalize_visitor
 # Without this, Python drops all messages below the level WARNING.
 logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-app = FastAPI(title=settings.app_name)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.keep_audits_days <= 0:
+        yield
+        return
+    max_age = timedelta(days=settings.keep_audits_days)
+    stop = start_cleanup(lambda: repository.delete_audits_older_than(max_age))
+    yield
+    stop.set()
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.add_middleware(BodyLimitMiddleware)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
 conn = connect(settings.database_url or settings.database_path)
