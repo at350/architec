@@ -20,7 +20,7 @@ def load_response_text(operation: str) -> str:
     if not path.is_file():
         raise FileNotFoundError(
             f"Gemini fixture missing for {operation!r} at {path}. "
-            "Run once with PROD=true and AUDITAI_RECORD_GEMINI=true to record."
+            "Run once with PROD=true and ARCHITEC_RECORD_GEMINI=true to record."
         )
     envelope = json.loads(path.read_text(encoding="utf-8"))
     text = envelope.get("response_text")
@@ -30,7 +30,7 @@ def load_response_text(operation: str) -> str:
 
 
 def recording_enabled() -> bool:
-    return os.getenv("AUDITAI_RECORD_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
+    return os.getenv("ARCHITEC_RECORD_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def save_recording(

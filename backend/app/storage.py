@@ -133,3 +133,42 @@ class DocumentStorageService:
                     raise RuntimeError(f"Unexpected Supabase Storage response: {response.status}")
         except error.HTTPError as exc:
             raise RuntimeError(exc.read().decode("utf-8")) from exc
+
+    def restore_file(self, document: UploadedDocument) -> UploadedDocument:
+        """Make sure that the file is on the disk. A host can delete local files at each release.
+
+        Raises FileNotFoundError if no copy of the file exists.
+        """
+        if Path(document.storage_path).is_file():
+            return document
+        if document.storage_provider != "supabase" or not document.storage_object_path:
+            raise FileNotFoundError(document.document_id)
+        content = self._download_from_supabase(
+            bucket=document.storage_bucket or self.supabase_storage_bucket, object_path=document.storage_object_path
+        )
+        # Not the old path, because the new release can use a different directory.
+        local_path = self.upload_dir / document.audit_id / Path(document.storage_object_path).name
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(content)
+        return document.model_copy(update={"storage_path": str(local_path)})
+
+    def _download_from_supabase(self, *, bucket: str, object_path: str) -> bytes:
+        if not self.supabase_url or not self.supabase_service_role_key:
+            raise RuntimeError("Supabase is not set up, so the copy of this file cannot be read")
+        encoded_path = "/".join(parse.quote(part, safe="") for part in object_path.split("/"))
+        req = request.Request(
+            f"{self.supabase_url}/storage/v1/object/{bucket}/{encoded_path}",
+            headers={
+                "apikey": self.supabase_service_role_key,
+                "Authorization": f"Bearer {self.supabase_service_role_key}",
+            },
+        )
+        try:
+            with request.urlopen(req, timeout=60) as response:
+                return response.read()
+        except error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            # Supabase also uses status 400 for a file that does not exist.
+            if exc.code == 404 or (exc.code == 400 and "not_found" in body):
+                raise FileNotFoundError(object_path) from exc
+            raise RuntimeError(body) from exc

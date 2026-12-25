@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { proxyToAudit } from "@/lib/audit-access";
+import { UPLOAD_TIMEOUT_MS } from "@/lib/backend-request";
 import { maxUploadBytes } from "@/lib/upload-limit";
 
 export async function POST(request: Request, { params }: { params: Promise<{ auditId: string }> }) {
@@ -18,14 +19,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ aud
   }
 
   // Send the upload on as it arrives, so that it does not fill this server's memory.
-  const response = await proxyToAudit(auditId, "/files", {
+  const upload = {
     method: "POST",
     headers: {
       "Content-Type": request.headers.get("content-type") ?? "",
     },
     body: request.body,
     duplex: "half",
-  } as RequestInit);
+  } as RequestInit;
+  const response = await proxyToAudit(auditId, "/files", upload, UPLOAD_TIMEOUT_MS);
   const text = await response.text();
   return new NextResponse(text, {
     status: response.status,
