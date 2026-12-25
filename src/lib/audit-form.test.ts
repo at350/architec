@@ -39,7 +39,7 @@ test("numbers that are not possible are refused", () => {
   const nextYear = new Date().getFullYear() + 1;
   assert.deepEqual(checkStep({ ...building, yearBuilt: nextYear }, 1).invalidFields, ["yearBuilt"]);
   assert.match(checkStep({ ...building, yearBuilt: 1500 }, 1).message, /must be from 1800 to \d{4}\.$/);
-  assert.equal(checkStep({ ...building, squareFeet: -500 }, 1).message, "The floor area must be from 1 to 50,000,000.");
+  assert.equal(checkStep({ ...building, squareFeet: -500 }, 1).message, "The floor area must be from 100 to 20,000,000.");
   assert.equal(checkStep({ ...building, operatingHours: 200 }, 1).message, "The opening hours must be from 1 to 168.");
 });
 
