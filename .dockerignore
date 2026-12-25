@@ -1,0 +1,13 @@
+# Secrets and local data must not get into an image.
+.env*
+**/uploads
+**/*.db
+gemini_recordings
+weather_recordings
+
+.git
+.next
+.venv
+node_modules
+**/__pycache__
+*.tsbuildinfo
