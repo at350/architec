@@ -9,6 +9,20 @@ MEGABYTE = 1024 * 1024
 MAX_JSON_BYTES = MEGABYTE
 
 
+def detect_file_type(content: bytes) -> str | None:
+    """Get the type from the content, because a browser or an attacker can send a wrong name or type."""
+    # Some programs put a few bytes before the PDF header. PDF readers accept it in the first 1024 bytes.
+    if b"%PDF-" in content[:1024]:
+        return "application/pdf"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def max_body_bytes(path: str) -> int:
     if path.endswith("/files"):
         # One more megabyte for the text that a form puts around each file.
