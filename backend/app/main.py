@@ -9,7 +9,7 @@ from .ai_budget import AIBudget
 from .analytics.peer import PeerClusterService
 from .config import settings
 from .db import connect, init_db
-from .limits import MEGABYTE, BodyLimitMiddleware
+from .limits import MEGABYTE, BodyLimitMiddleware, detect_file_type
 from .pipeline import AuditPipeline
 from .queue import AuditJobQueue
 from .repository import AuditRepository
@@ -107,12 +107,22 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
                 status_code=413,
                 detail=f"{upload.filename} is too large. The maximum for each file is {settings.max_file_mb} MB.",
             )
-    uploaded = []
+    file_types = []
     for upload in files:
+        file_type = detect_file_type(upload.file.read(1024))
+        upload.file.seek(0)
+        if file_type is None:
+            raise HTTPException(
+                status_code=415,
+                detail=f"{upload.filename} is not a PDF, PNG, JPEG or WebP file. Upload your bills in one of these formats.",
+            )
+        file_types.append(file_type)
+    uploaded = []
+    for upload, file_type in zip(files, file_types):
         # No "await" from the check to the last save, so that parallel uploads cannot pass the check together.
         content = upload.file.read()
         uploaded.append(
-            repository.save_uploaded_bytes(audit_id, upload.filename or "upload.bin", upload.content_type or "application/octet-stream", content)
+            repository.save_uploaded_bytes(audit_id, upload.filename or "upload.bin", file_type, content)
         )
     repository.update_status(audit_id, status="pending", stage="created", progress=5)
     return {"audit_id": audit_id, "uploaded": [document.model_dump(exclude=INTERNAL_DOCUMENT_FIELDS) for document in uploaded]}

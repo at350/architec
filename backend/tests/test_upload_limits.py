@@ -55,6 +55,24 @@ class UploadLimitTest(unittest.TestCase):
         self.assertIn("bill-1.pdf", response.json()["detail"])
         self.assertEqual(self.saved_files(), 0)
 
+    def test_type_comes_from_the_content(self) -> None:
+        for content, expected in (
+            (PDF, "application/pdf"),
+            (b"\x89PNG\r\n\x1a\n", "image/png"),
+            (b"\xff\xd8\xff\xe0", "image/jpeg"),
+            (b"RIFF\x00\x00\x00\x00WEBPVP8 ", "image/webp"),
+        ):
+            self.assertEqual(limits.detect_file_type(content), expected)
+        document = self.upload(b"\xff\xd8\xff\xe0").json()["uploaded"][0]
+        self.assertEqual(document["mime_type"], "image/jpeg")
+
+    def test_other_files_are_refused(self) -> None:
+        for content in (b"", b"\x00" * 2000, b"<html></html>"):
+            response = self.upload(PDF, content)
+            self.assertEqual(response.status_code, 415)
+            self.assertIn("bill-1.pdf", response.json()["detail"])
+        self.assertEqual(self.saved_files(), 0)
+
     def test_file_limit_counts_earlier_uploads(self) -> None:
         self.assertEqual(self.upload(PDF, PDF).status_code, 200)
         self.assertEqual(self.upload(PDF).status_code, 413)
