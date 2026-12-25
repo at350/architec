@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import json
 import logging
-from pathlib import Path
+import re
+from datetime import date
 from typing import Iterable
 
 from .analytics.annual import (
@@ -51,6 +51,11 @@ class AuditInputError(RuntimeError):
     """The audit cannot use what the visitor sent. The visitor sees this text."""
 
 
+def _is_valid_month(month: str) -> bool:
+    match = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])", month)
+    return match is not None and 1990 <= int(match.group(1)) <= date.today().year + 1
+
+
 class AuditPipeline:
     def __init__(
         self,
@@ -74,7 +79,7 @@ class AuditPipeline:
             documents = self.repository.list_documents(audit_id)
             if not documents:
                 raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
-            raw_readings = self._extract_documents(documents)
+            raw_readings = self._extract_documents(documents, warnings)
             self.repository.save_raw_readings(audit_id, raw_readings)
 
             self.repository.update_status(audit_id, status="running", stage="normalize", progress=25)
@@ -176,11 +181,16 @@ class AuditPipeline:
     def rerun_from_review(self, audit_id: str) -> None:
         self.run(audit_id)
 
-    def _extract_documents(self, documents: list[UploadedDocument]) -> list[OCRReading]:
+    def _extract_documents(self, documents: list[UploadedDocument], warnings: list[str]) -> list[OCRReading]:
         readings: list[OCRReading] = []
+        unread: list[str] = []
         for document in documents:
-            result = self.ocr_service.extract(document)
-            readings.extend(result.readings)
+            valid = [reading for reading in self.ocr_service.extract(document).readings if _is_valid_month(reading.month)]
+            if not valid:
+                unread.append(document.filename)
+            readings.extend(valid)
+        if unread:
+            warnings.append(f"No energy data could be read from {', '.join(unread)}. The results do not include these files.")
         return readings
 
     def _is_image_document(self, document: UploadedDocument) -> bool:
