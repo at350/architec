@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from ..analytics.financials import build_financial_projection
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
 from ..config import settings
-from .gemini_client import generate_content, response_text
+from .gemini_client import generate_content, generation_config, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -329,11 +329,7 @@ Structured context:
         payload = self._request_gemini(
             prompt,
             operation=operation,
-            generation_config={
-                "temperature": 0.2,
-                "responseMimeType": "application/json",
-                "maxOutputTokens": 4096,
-            },
+            generation_config=generation_config(json_answer=True),
         )
         try:
             parsed_obj = json.loads(payload)
@@ -358,10 +354,7 @@ Structured context:
         return self._request_gemini(
             prompt,
             operation=operation,
-            generation_config={
-                "temperature": 0.3,
-                "maxOutputTokens": 8192,
-            },
+            generation_config=generation_config(json_answer=False),
         )
 
     def _request_gemini(

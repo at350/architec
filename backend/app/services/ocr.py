@@ -9,7 +9,7 @@ import zlib
 
 from ..config import settings
 from ..schemas import OCRDocumentResult, OCRReading, UploadedDocument
-from .gemini_client import generate_content, response_text
+from .gemini_client import generate_content, generation_config, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -75,7 +75,7 @@ class OCRService:
                         ]
                     }
                 ],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+                "generationConfig": generation_config(json_answer=True),
             }
             log_gemini_event(
                 operation,
