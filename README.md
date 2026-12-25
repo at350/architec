@@ -52,7 +52,6 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    ```bash
    GEMINI_API_KEY=your_key
    NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
-   NEXT_PUBLIC_MAPBOX_TOKEN=your_token
    # Add other keys as needed, such as NOAA_API_TOKEN
    ```
 
@@ -80,6 +79,16 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    The backend keeps audits in a SQLite file, `backend/data/auditai.db`. On a host that deletes local files at each release, use a Postgres database instead. The backend makes its tables in a schema with the name `architec`.
    ```bash
    DATABASE_URL=postgresql://user:password@host:5432/database
+   ```
+
+   The address search needs no key. It sends the typed address to [Photon](https://photon.komoot.io), and to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) if Photon has no answer after the visitor pushes the search button. Both are free for reasonable use only. For a site with many visitors, host your own and set these variables:
+   ```bash
+   PHOTON_URL=https://photon.komoot.io/api
+   # "off" stops the use of Nominatim. The public server permits one request each second for the full site,
+   # so set "off" if you run more than one copy of the frontend.
+   NOMINATIM_URL=https://nominatim.openstreetmap.org/search
+   # Add a contact address, so that the services can tell you about problems.
+   GEOCODER_USER_AGENT="Architec/1.0 (energy audit web app)"
    ```
 
 3. **Run the Application**:
