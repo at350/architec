@@ -64,6 +64,13 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    ```
    Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
 
+   The backend limits uploads. You can change the limits:
+   ```bash
+   AUDITAI_MAX_FILES_PER_AUDIT=24
+   AUDITAI_MAX_FILE_MB=10
+   ```
+   If the website runs separately from the backend, set the same values for both.
+
 3. **Run the Application**:
    Open two terminals from the repository root:
 

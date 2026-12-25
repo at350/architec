@@ -8,6 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .analytics.peer import PeerClusterService
 from .config import settings
 from .db import connect, init_db
+from .limits import MEGABYTE, BodyLimitMiddleware
 from .pipeline import AuditPipeline
 from .queue import AuditJobQueue
 from .repository import AuditRepository
@@ -22,6 +23,7 @@ from .services.thermal import ThermalModelService
 
 
 app = FastAPI(title=settings.app_name)
+app.add_middleware(BodyLimitMiddleware)
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)
 conn = connect(settings.database_path)
 init_db(conn)
@@ -90,9 +92,21 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
         repository.get_building(audit_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if len(repository.list_documents(audit_id)) + len(files) > settings.max_files_per_audit:
+        raise HTTPException(
+            status_code=413, detail=f"An audit can have a maximum of {settings.max_files_per_audit} files."
+        )
+    # Check all files before the first one is saved, so that a refused upload saves nothing.
+    for upload in files:
+        if (upload.size or 0) > settings.max_file_mb * MEGABYTE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"{upload.filename} is too large. The maximum for each file is {settings.max_file_mb} MB.",
+            )
     uploaded = []
     for upload in files:
-        content = await upload.read()
+        # No "await" from the check to the last save, so that parallel uploads cannot pass the check together.
+        content = upload.file.read()
         uploaded.append(
             repository.save_uploaded_bytes(audit_id, upload.filename or "upload.bin", upload.content_type or "application/octet-stream", content)
         )

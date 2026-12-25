@@ -60,6 +60,8 @@ class Settings:
     ocr_model: str = os.getenv("AUDITAI_OCR_MODEL", "gemini-flash-latest")
     reasoning_model: str = os.getenv("AUDITAI_REASONING_MODEL", "gemini-pro-latest")
     max_workers: int = int(os.getenv("AUDITAI_MAX_WORKERS", "2"))
+    max_files_per_audit: int = int(os.getenv("AUDITAI_MAX_FILES_PER_AUDIT", "24"))
+    max_file_mb: int = int(os.getenv("AUDITAI_MAX_FILE_MB", "10"))
     prod: bool = _env_bool("PROD", True)
 
 
