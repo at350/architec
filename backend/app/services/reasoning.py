@@ -2,12 +2,21 @@ from __future__ import annotations
 
 import json
 import uuid
-from dataclasses import dataclass
-from urllib import error, request
+from dataclasses import dataclass, replace
 
-from ..analytics.financials import build_financial_projection
+from ..ai_budget import AIBudget
+from ..analytics.financials import build_financial_projection, midpoint_from_range
+from ..analytics.interaction import MeasureSavings, remove_overlap
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
+from ..analytics.upgrade_costs import (
+    COST_SOURCES,
+    demand_control_cost,
+    lighting_cost,
+    plug_control_cost,
+    tuning_cost,
+)
 from ..config import settings
+from .gemini_client import generate_content, generation_config, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -23,10 +32,14 @@ from ..schemas import (
 )
 
 
+# Recommended CV(RMSE) limit for whole-building models: Lawrence Berkeley National Laboratory, "Acceptance Criteria and
+# Documentation", 2019.
+MAX_WEATHER_MODEL_DIFFERENCE = 0.25
 SUMMER_MONTHS = {"06", "07", "08", "09"}
-# Measures act on the same energy use, so their savings cannot be added without a limit.
+# The savings of a full retrofit are not usually more than this part of the energy cost.
 MAX_TOTAL_SAVINGS_SHARE = 0.30
-GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+# The longest useful life of the measures (new light fixtures). A measure with a longer payback never pays back.
+MAX_PAYBACK_YEARS = 20
 
 
 @dataclass(frozen=True)
@@ -45,7 +58,6 @@ class RecommendationModelInputs:
     load_factor_gap: float
     summer_spikiness: float
     lighting_factor: float
-    implementation_scale: float
     annual_peak_kw: float
     anomaly_factor: float
     heating_share: float
@@ -71,8 +83,9 @@ class CandidateMeasure:
 
 
 class ReasoningService:
-    def __init__(self, gemini_api_key: str, model: str) -> None:
+    def __init__(self, gemini_api_key: str, model: str, budget: AIBudget | None = None) -> None:
         self.gemini_api_key = gemini_api_key
+        self.budget = budget
         self.model = model
 
     def diagnose(
@@ -106,7 +119,7 @@ class ReasoningService:
             except Exception:
                 selected = None
         recommendations = _limit_total_savings(
-            _materialize_recommendations(candidates, hypotheses, selected), analysis.totalCost * MAX_TOTAL_SAVINGS_SHARE
+            _materialize_recommendations(candidates, hypotheses, selected, analysis), analysis.totalCost * MAX_TOTAL_SAVINGS_SHARE
         )
         projections = [build_financial_projection(recommendation) for recommendation in recommendations]
         projection_map = {projection.recommendation_id: projection for projection in projections}
@@ -337,11 +350,7 @@ Structured context:
         payload = self._request_gemini(
             prompt,
             operation=operation,
-            generation_config={
-                "temperature": 0.2,
-                "responseMimeType": "application/json",
-                "maxOutputTokens": 4096,
-            },
+            generation_config=generation_config(json_answer=True),
         )
         try:
             parsed_obj = json.loads(payload)
@@ -366,10 +375,7 @@ Structured context:
         return self._request_gemini(
             prompt,
             operation=operation,
-            generation_config={
-                "temperature": 0.3,
-                "maxOutputTokens": 8192,
-            },
+            generation_config=generation_config(json_answer=False),
         )
 
     def _request_gemini(
@@ -401,22 +407,12 @@ Structured context:
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": generation_config,
         }
-        req = request.Request(
-            url=f"{GEMINI_API_BASE}/{self.model}:generateContent?key={self.gemini_api_key}",
-            method="POST",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+        parsed = generate_content(
+            api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload, budget=self.budget
         )
         try:
-            with request.urlopen(req, timeout=90) as response:
-                parsed = json.loads(response.read().decode("utf-8"))
-        except error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            log_gemini_event(operation, "http_error", model=self.model, status=exc.code, body_preview=body[:1200])
-            raise RuntimeError(body) from exc
-        try:
-            text = parsed["candidates"][0]["content"]["parts"][0]["text"]
-        except (KeyError, IndexError, TypeError) as exc:
+            text = response_text(parsed)
+        except RuntimeError:
             log_gemini_event(
                 operation,
                 "response_unexpected_shape",
@@ -424,7 +420,7 @@ Structured context:
                 top_level_keys=list(parsed.keys()) if isinstance(parsed, dict) else None,
                 payload_preview=json.dumps(parsed, default=str)[:2000],
             )
-            raise RuntimeError(f"Unexpected Gemini response payload: {parsed}") from exc
+            raise
         log_gemini_event(
             operation,
             "response_raw",
@@ -595,6 +591,11 @@ def _build_candidate_measures(
         )
     # A measure that saves nothing, such as lighting in a building with only gas bills, is not a recommendation.
     boosted = [candidate for candidate in boosted if candidate.estimated_savings_usd > 0]
+    if boosted:
+        # Keep the best measure in all cases, so that an efficient building also gets a result.
+        shortest = min(_payback_years(candidate) for candidate in boosted)
+        limit = max(MAX_PAYBACK_YEARS, shortest)
+        boosted = [candidate for candidate in boosted if _payback_years(candidate) <= limit]
     return sorted(boosted, key=lambda candidate: (-candidate.score, -candidate.estimated_savings_usd, candidate.title))
 
 
@@ -602,6 +603,7 @@ def _materialize_recommendations(
     candidates: list[CandidateMeasure],
     hypotheses: list[DiagnosticHypothesis],
     selection: list[dict[str, object]] | None,
+    analysis: AnalysisResults,
 ) -> list[ECMRecommendation]:
     candidate_map = {candidate.key: candidate for candidate in candidates}
     if selection:
@@ -617,6 +619,8 @@ def _materialize_recommendations(
             selection = None
     if not selection:
         chosen = [(candidate, "", index + 1) for index, candidate in enumerate(candidates[:4])]
+
+    chosen = _without_overlap(chosen, analysis)
 
     end_use_map: dict[str, list[str]] = {}
     for hypothesis in hypotheses:
@@ -651,6 +655,36 @@ def _materialize_recommendations(
     return recommendations
 
 
+def _without_overlap(
+    chosen: list[tuple[CandidateMeasure, str, int]], analysis: AnalysisResults
+) -> list[tuple[CandidateMeasure, str, int]]:
+    savings = remove_overlap(
+        [
+            MeasureSavings(
+                tuple(candidate.target_end_uses),
+                candidate.estimated_savings_kwh,
+                candidate.estimated_savings_therms,
+                candidate.estimated_savings_usd,
+            )
+            for candidate, _rationale, _priority in chosen
+        ],
+        analysis,
+    )
+    return [
+        (
+            replace(
+                candidate,
+                estimated_savings_kwh=round(saving.kwh),
+                estimated_savings_therms=round(saving.therms),
+                estimated_savings_usd=_round_savings(saving.usd),
+            ),
+            rationale,
+            priority,
+        )
+        for (candidate, rationale, priority), saving in zip(chosen, savings)
+    ]
+
+
 def _limit_total_savings(recommendations: list[ECMRecommendation], max_total_usd: float) -> list[ECMRecommendation]:
     total = sum(recommendation.estimated_savings_usd for recommendation in recommendations)
     if total <= max_total_usd:
@@ -681,7 +715,7 @@ def _demand_management_candidate(building: BuildingProfile, analysis: AnalysisRe
         savings_usd,
         max(75000.0, inputs.annual_savings_opportunity * 0.22),
     )
-    cost_range = _format_kw_cost_range(inputs.annual_peak_kw, 15, 55, min_low=15000, min_high=55000)
+    cost_range = demand_control_cost(inputs.annual_peak_kw * peak_reduction_pct)
     score = _clamp(0.55 * inputs.load_factor_gap + 0.20 * inputs.summer_spikiness + 0.15 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="demand_management",
@@ -715,14 +749,7 @@ def _retro_commissioning_candidate(building: BuildingProfile, analysis: Analysis
         savings_usd,
         max(120000.0, inputs.annual_savings_opportunity * 0.32),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.07,
-        high_rate=0.22,
-        scale=inputs.implementation_scale,
-        min_low=40000,
-        min_high=140000,
-    )
+    cost_range = tuning_cost("retro_commissioning", building.squareFeet)
     score = _clamp(0.35 * inputs.peer_gap_factor + 0.20 * inputs.anomaly_factor + 0.15 * inputs.vintage_factor + 0.15 * inputs.baseload_share + 0.15 * inputs.hours_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="retro_commissioning",
@@ -755,14 +782,7 @@ def _ventilation_scheduling_candidate(building: BuildingProfile, analysis: Analy
         savings_usd,
         max(90000.0, inputs.annual_savings_opportunity * 0.24),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.05,
-        high_rate=0.14,
-        scale=inputs.implementation_scale,
-        min_low=30000,
-        min_high=95000,
-    )
+    cost_range = tuning_cost("ventilation_scheduling", building.squareFeet)
     score = _clamp(0.30 * inputs.baseload_share + 0.25 * inputs.occupancy_factor + 0.20 * inputs.hours_factor + 0.15 * inputs.peer_gap_factor + 0.10 * inputs.institutional_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="ventilation_scheduling",
@@ -795,14 +815,7 @@ def _heating_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
         savings_usd,
         max(120000.0, inputs.annual_savings_opportunity * 0.28),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.08,
-        high_rate=0.24,
-        scale=inputs.implementation_scale * (1.0 + 0.10 * inputs.vintage_factor),
-        min_low=60000,
-        min_high=180000,
-    )
+    cost_range = tuning_cost("heating_plant_optimization", building.squareFeet)
     score = _clamp(0.45 * inputs.heating_share + 0.20 * inputs.vintage_factor + 0.15 * inputs.renovation_factor + 0.20 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="heating_plant_optimization",
@@ -835,14 +848,7 @@ def _steam_distribution_candidate(building: BuildingProfile, analysis: AnalysisR
         savings_usd,
         max(80000.0, inputs.annual_savings_opportunity * 0.18),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.04,
-        high_rate=0.14,
-        scale=inputs.implementation_scale,
-        min_low=40000,
-        min_high=160000,
-    )
+    cost_range = tuning_cost("steam_distribution", building.squareFeet)
     score = _clamp(0.30 * inputs.heating_share + 0.25 * inputs.vintage_factor + 0.25 * inputs.institutional_factor + 0.20 * (inputs.annual_gas_cost / max(inputs.annual_electric_cost + inputs.annual_gas_cost, 1)), 0.0, 1.0)
     return CandidateMeasure(
         key="steam_distribution",
@@ -874,14 +880,7 @@ def _cooling_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
         savings_usd,
         max(80000.0, inputs.annual_savings_opportunity * 0.20),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.05,
-        high_rate=0.16,
-        scale=inputs.implementation_scale,
-        min_low=40000,
-        min_high=120000,
-    )
+    cost_range = tuning_cost("cooling_plant_optimization", building.squareFeet)
     score = _clamp(0.45 * inputs.cooling_share + 0.25 * inputs.summer_spikiness + 0.15 * inputs.load_factor_gap + 0.15 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="cooling_plant_optimization",
@@ -913,14 +912,7 @@ def _lighting_candidate(building: BuildingProfile, analysis: AnalysisResults, in
         savings_usd,
         max(100000.0, inputs.annual_savings_opportunity * 0.26),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.06,
-        high_rate=0.24,
-        scale=inputs.implementation_scale * (0.8 + 0.4 * inputs.lighting_factor),
-        min_low=60000,
-        min_high=180000,
-    )
+    cost_range = lighting_cost(building.lightingType, building.squareFeet)
     score = _clamp(0.50 * inputs.lighting_factor + 0.30 * inputs.baseload_share + 0.20 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="lighting_controls",
@@ -952,14 +944,7 @@ def _plug_process_candidate(building: BuildingProfile, analysis: AnalysisResults
         savings_usd,
         max(100000.0, inputs.annual_savings_opportunity * 0.22),
     )
-    cost_range = _format_cost_range(
-        building.squareFeet,
-        low_rate=0.04,
-        high_rate=0.12,
-        scale=inputs.implementation_scale,
-        min_low=35000,
-        min_high=110000,
-    )
+    cost_range = plug_control_cost(building.squareFeet)
     score = _clamp(0.40 * inputs.baseload_share + 0.25 * inputs.institutional_factor + 0.20 * inputs.peer_gap_factor + 0.15 * inputs.occupancy_factor, 0.0, 1.0)
     return CandidateMeasure(
         key="plug_process_management",
@@ -977,6 +962,27 @@ def _plug_process_candidate(building: BuildingProfile, analysis: AnalysisResults
         estimated_savings_usd=savings_usd,
         target_end_uses=["baseload", "whole_building"],
     )
+
+
+def _emissions_lines(analysis: AnalysisResults) -> list[str]:
+    if analysis.electricityEmissionsTons is None or analysis.gasEmissionsTons is None:
+        return []
+    total = analysis.electricityEmissionsTons + analysis.gasEmissionsTons
+    return [
+        f"- Carbon emissions: {total:,.1f} metric tons CO2e per year ({analysis.electricityEmissionsTons:,.1f} from electricity, "
+        f"{analysis.gasEmissionsTons:,.1f} from gas). Source: U.S. EPA eGRID2023, region {analysis.gridRegion}, "
+        "and EPA GHG Emission Factors Hub 2025."
+    ]
+
+
+def _weather_model_lines(analysis: AnalysisResults) -> list[str]:
+    difference = analysis.prism.cv_rmse
+    if difference is None:
+        return []
+    line = f"- Weather model: the typical difference from the bills is {difference * 100:.0f}% in a month."
+    if difference > MAX_WEATHER_MODEL_DIFFERENCE:
+        line += " This is high, so the heating and cooling results are less accurate."
+    return [line]
 
 
 def _deterministic_markdown(
@@ -1004,6 +1010,8 @@ def _deterministic_markdown(
         f"- Peak month: {analysis.peakMonth}",
         f"- Lowest month: {analysis.lowestMonth}",
         f"- Flagged anomaly months: {', '.join(flagged_months) if flagged_months else 'None'}",
+        *_emissions_lines(analysis),
+        *_weather_model_lines(analysis),
         "",
         "## Diagnostic Hypotheses",
     ]
@@ -1024,8 +1032,13 @@ def _deterministic_markdown(
             f"10-year NPV ${projection.npv_10y:,.0f}. "
             f"Model basis: {recommendation.rationale}"
         )
+    lines.append("")
+    lines.append("The savings of each upgrade are the savings after the upgrades above it.")
     lines.extend(
         [
+            "",
+            "## Cost Sources",
+            f"- {COST_SOURCES}",
             "",
             "## Next Steps",
             "- Validate any flagged anomaly months against operating changes or special events.",
@@ -1103,7 +1116,7 @@ def _build_recommendation_inputs(
 ) -> RecommendationModelInputs:
     electric_kbtu = analysis.totalElectricity * KWH_TO_KBTU
     gas_kbtu = analysis.totalGas * THERMS_TO_KBTU
-    electric_weight = electric_kbtu * 4.0 if electric_kbtu > 0 else 0.0
+    electric_weight = electric_kbtu * analysis.electricGasPriceRatio if electric_kbtu > 0 else 0.0
     gas_weight = gas_kbtu if gas_kbtu > 0 else 0.0
     total_weight = electric_weight + gas_weight
     annual_electric_cost = analysis.totalCost * (electric_weight / total_weight) if total_weight > 0 else analysis.totalCost
@@ -1119,7 +1132,6 @@ def _build_recommendation_inputs(
     load_factor_gap = _clamp((0.65 - (analysis.loadFactor if analysis.loadFactor is not None else 0.65)) / 0.25, 0.0, 1.0)
     summer_spikiness = _clamp((_summer_electric_ratio(analysis) - 1.15) / 1.5, 0.0, 1.0)
     lighting_factor = {"led": 0.15, "mixed": 0.55, "fluorescent": 0.95}.get(building.lightingType, 0.45)
-    implementation_scale = _clamp(0.85 + (building.squareFeet / 500000) + (building.floors * 0.025), 0.85, 2.0)
     annual_peak_kw = analysis.totalElectricity / max(8760 * max(analysis.loadFactor or 0.6, 0.1), 1)
     anomaly_factor = _clamp(sum(1 for signal in anomalies if signal.flagged) / 4, 0.0, 1.0)
     institutional_factor = 1.0 if "institutional" in peer.cluster_label.lower() or "university" in peer.archetype_label.lower() else 0.0
@@ -1138,7 +1150,6 @@ def _build_recommendation_inputs(
         load_factor_gap=load_factor_gap,
         summer_spikiness=summer_spikiness,
         lighting_factor=lighting_factor,
-        implementation_scale=implementation_scale,
         annual_peak_kw=annual_peak_kw,
         anomaly_factor=anomaly_factor,
         heating_share=analysis.heatingPercent / 100,
@@ -1148,32 +1159,8 @@ def _build_recommendation_inputs(
     )
 
 
-def _format_cost_range(
-    square_feet: int,
-    *,
-    low_rate: float,
-    high_rate: float,
-    scale: float,
-    min_low: float,
-    min_high: float,
-) -> str:
-    low = max(min_low, square_feet * low_rate * scale)
-    high = max(min_high, square_feet * high_rate * scale)
-    low_rounded = _round_currency(low)
-    high_rounded = max(low_rounded + 5000, _round_currency(high))
-    return f"${low_rounded:,.0f}-${high_rounded:,.0f}"
-
-
-def _format_kw_cost_range(peak_kw: float, low_per_kw: float, high_per_kw: float, *, min_low: float, min_high: float) -> str:
-    low = max(min_low, peak_kw * low_per_kw)
-    high = max(min_high, peak_kw * high_per_kw)
-    low_rounded = _round_currency(low)
-    high_rounded = max(low_rounded + 5000, _round_currency(high))
-    return f"${low_rounded:,.0f}-${high_rounded:,.0f}"
-
-
-def _round_currency(value: float) -> float:
-    return round(value / 500) * 500
+def _payback_years(candidate: CandidateMeasure) -> float:
+    return midpoint_from_range(candidate.estimated_cost_range) / candidate.estimated_savings_usd
 
 
 def _round_savings(value: float) -> float:
