@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Map, { Marker } from "@vis.gl/react-maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -15,7 +15,8 @@ import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
-import { messageForError, requestJson } from "@/lib/audit-request";
+import { messageForError, requestJson, VisitorError } from "@/lib/audit-request";
+import { forgetRunningAudit, getRunningAuditId, saveRunningAuditId } from "@/lib/saved-audit";
 
 const steps = ["Building", "Details", "Systems", "Bills"];
 
@@ -74,6 +75,21 @@ function getLocationProfilePreset(feature: LocationSuggestion): Partial<Building
   return {};
 }
 
+const stageToIndex: Record<AuditStatus["stage"], number> = {
+  created: 0,
+  queued: 0,
+  ocr: 1,
+  normalize: 1,
+  weather: 2,
+  analytics: 2,
+  diagnostics: 3,
+  recommendations: 3,
+  report: 3,
+  completed: 4,
+  needs_review: 4,
+  failed: 4,
+};
+
 export default function AuditWizard() {
   const router = useRouter();
   const { buildingInfo, setBuildingInfo, setAuditId, setAuditResults } = useAudit();
@@ -88,25 +104,14 @@ export default function AuditWizard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
+  // The audit that can still be running, although the service does not answer.
+  const [lostAuditId, setLostAuditId] = useState<string | null>(null);
+  const isOpenRef = useRef(false);
+  const hasStartedRef = useRef(false);
   const [showStepError, setShowStepError] = useState(false);
   const skipNextAutocompleteRef = useRef(false);
   const cancelAutocompleteRef = useRef<() => void>(() => {});
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
-
-  const stageToIndex: Record<AuditStatus["stage"], number> = {
-    created: 0,
-    queued: 0,
-    ocr: 1,
-    normalize: 1,
-    weather: 2,
-    analytics: 2,
-    diagnostics: 3,
-    recommendations: 3,
-    report: 3,
-    completed: 4,
-    needs_review: 4,
-    failed: 4,
-  };
 
   // `submitted`: the visitor pushed the button. Some search services do not permit searches during typing.
   const searchLocations = async (query: string, submitted: boolean, signal?: AbortSignal) => {
@@ -203,6 +208,54 @@ export default function AuditWizard() {
     }
   };
 
+  const followAudit = useCallback(async (auditId: string) => {
+    setLostAuditId(null);
+    try {
+      await waitForAudit({
+        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
+        onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
+      });
+      const results = await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" });
+      // The visitor went to a different page. The audit opens when they come back.
+      if (!isOpenRef.current) {
+        return;
+      }
+      forgetRunningAudit();
+      setAuditResults(results);
+      setAnalysisStage(4);
+      setTimeout(() => {
+        router.push("/results");
+      }, 900);
+    } catch (error) {
+      if (error instanceof VisitorError && error.temporary) {
+        setLostAuditId(auditId);
+        return;
+      }
+      forgetRunningAudit();
+      setAnalysisError(messageForError(error));
+      setIsSubmitting(false);
+    }
+  }, [router, setAuditResults]);
+
+  useEffect(() => {
+    // React runs this two times in development.
+    const isFirstRun = !hasStartedRef.current;
+    hasStartedRef.current = true;
+    isOpenRef.current = true;
+    const auditId = getRunningAuditId();
+    if (isFirstRun && auditId) {
+      // The page loads again while an audit runs.
+      void Promise.resolve().then(() => {
+        setIsSubmitting(true);
+        setAnalysisStage(1);
+        return followAudit(auditId);
+      });
+    }
+    return () => {
+      isOpenRef.current = false;
+    };
+  }, [followAudit]);
+
   const runFullAnalysis = async () => {
     const firstWrongStep = steps.findIndex((_, step) => checkStep(buildingInfo, step).message !== "");
     if (firstWrongStep !== -1) {
@@ -235,19 +288,8 @@ export default function AuditWizard() {
 
       await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
 
-      await waitForAudit({
-        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
-        onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
-      });
-
-      setAuditResults(
-        await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" }),
-      );
-      setAnalysisStage(4);
-
-      setTimeout(() => {
-        router.push("/results");
-      }, 900);
+      saveRunningAuditId(auditId);
+      void followAudit(auditId);
     } catch (error) {
       setAnalysisError(messageForError(error));
       setIsSubmitting(false);
@@ -275,11 +317,25 @@ export default function AuditWizard() {
     goToStep(activeStep + 1);
   };
 
+  if (lostAuditId) {
+    return (
+      <main className="mx-auto max-w-2xl px-5 py-16 sm:px-8 lg:py-24">
+        <div role="alert">
+          <h1 className="title">The audit service does not answer</h1>
+          <p className="mt-4 text-lg text-body">Your audit can still be running. Check your internet connection, then try again.</p>
+        </div>
+        <button type="button" className="btn-primary mt-8" onClick={() => void followAudit(lostAuditId)}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+
   if (isSubmitting) {
     return (
       <main className="mx-auto max-w-2xl px-5 py-16 sm:px-8 lg:py-24">
         <h1 className="title">Your audit is running</h1>
-        <p className="mt-4 text-lg text-body">This can take a few minutes. Keep this page open.</p>
+        <p className="mt-4 text-lg text-body">This can take a few minutes. After the bills are sent, you can close this page and come back later in the same browser.</p>
         <div className="mt-12">
           <LoadingPipeline
             activeStageIdx={analysisStage}
