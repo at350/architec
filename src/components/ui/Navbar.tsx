@@ -11,11 +11,6 @@ export function Navbar() {
   const onHome = pathname === "/";
   const showResults = analysisResults !== null && !pathname.startsWith("/results");
 
-  // The landing page has its own menu.
-  if (onHome) {
-    return null;
-  }
-
   return (
     <header
       className={[
