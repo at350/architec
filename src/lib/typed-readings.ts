@@ -76,3 +76,16 @@ export function readTypedMonths(
   }
   return { readings, message, invalidFields };
 }
+
+/** The readings of an audit as text to correct. Includes the empty months of the latest year. */
+export function toTypedMonths(readings: UtilityReading[]): { months: string[]; values: Record<string, TypedMonth> } {
+  const values = Object.fromEntries(
+    readings.map(({ month, kwh, therms, cost }) => [
+      month,
+      { kwh: kwh ? String(kwh) : "", therms: therms ? String(therms) : "", cost: cost ? String(cost) : "" },
+    ]),
+  );
+  const billed = Object.keys(values).sort();
+  const months = billed.length > 0 ? [...new Set([...billed, ...yearEndingWith(billed[billed.length - 1])])].sort() : [];
+  return { months, values };
+}

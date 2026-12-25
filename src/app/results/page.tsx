@@ -110,6 +110,11 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
               : "The weather explains the energy use in each month."}
           </p>
           <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
+          {!isDemo && (
+            <Link href="/results/numbers" className="text-link mt-5 inline-block py-2">
+              Correct the numbers from your bills
+            </Link>
+          )}
         </section>
 
         <section className="panel p-5 sm:p-7" aria-labelledby="peers">

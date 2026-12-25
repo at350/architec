@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY_MONTH, monthKey, readTypedMonths, yearEndingWith } from "./typed-readings.ts";
+import { EMPTY_MONTH, monthKey, readTypedMonths, toTypedMonths, yearEndingWith } from "./typed-readings.ts";
 
 test("makes a year that crosses the end of a calendar year", () => {
   const months = yearEndingWith("2025-02");
@@ -30,4 +30,17 @@ test("asks for energy when a month has only a cost, or when there is nothing", (
   const costOnly = readTypedMonths(["2025-01"], { "2025-01": { ...EMPTY_MONTH, cost: "100" } });
   assert.match(costOnly.message, /electricity or the gas for January 2025/);
   assert.match(readTypedMonths(["2025-01"], {}).message, /one month or more/);
+});
+
+test("shows the readings of an audit as text, with the months that have no bill", () => {
+  const reading = { kwh: 1200.5, therms: 0, peakKw: null, cost: 300 };
+  const { months, values } = toTypedMonths([
+    { ...reading, month: "2025-06" },
+    { ...reading, month: "2023-01" },
+  ]);
+  assert.equal(months.length, 13);
+  assert.deepEqual([months[0], months[1], months[12]], ["2023-01", "2024-07", "2025-06"]);
+  assert.deepEqual(values["2025-06"], { kwh: "1200.5", therms: "", cost: "300" });
+  assert.equal(readTypedMonths(months, values).readings.length, 2);
+  assert.deepEqual(toTypedMonths([]).months, []);
 });

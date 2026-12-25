@@ -13,7 +13,8 @@ interface MonthlyNumbersProps {
   months: string[];
   values: Record<string, TypedMonth>;
   invalidFields: TypedField[];
-  onLastMonthChange: (month: string) => void;
+  /** Without it, the visitor cannot select other months. */
+  onLastMonthChange?: (month: string) => void;
   onValuesChange: (values: Record<string, TypedMonth>) => void;
 }
 
@@ -24,16 +25,18 @@ export function MonthlyNumbers({ months, values, invalidFields, onLastMonthChang
 
   return (
     <div>
-      <label className="block max-w-64">
-        <span className="mb-1.5 block font-semibold">Your latest bill</span>
-        <select className="field" value={months.at(-1)} onChange={(event) => onLastMonthChange(event.target.value)}>
-          {lastMonths.map((month) => (
-            <option key={month} value={month}>
-              {formatMonth(month, true)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {onLastMonthChange && (
+        <label className="block max-w-64">
+          <span className="mb-1.5 block font-semibold">Your latest bill</span>
+          <select className="field" value={months.at(-1)} onChange={(event) => onLastMonthChange(event.target.value)}>
+            {lastMonths.map((month) => (
+              <option key={month} value={month}>
+                {formatMonth(month, true)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <table className="mt-6 w-full max-w-2xl text-left">
         <caption className="sr-only">Energy use and cost for each month</caption>
