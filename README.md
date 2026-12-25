@@ -76,6 +76,22 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    ```
    Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
 
+   The backend limits uploads. You can change the limits:
+   ```bash
+   AUDITAI_MAX_FILES_PER_AUDIT=24
+   AUDITAI_MAX_FILE_MB=10
+   ```
+   Each visitor can start 3 audits and make 10 new audits in 24 hours. Use 0 for no limit. These limits do not apply on your own computer.
+   ```bash
+   AUDITAI_DAILY_AUDITS_PER_VISITOR=3
+   AUDITAI_DAILY_NEW_AUDITS_PER_VISITOR=10
+   ```
+   For a public site:
+   - Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. On DigitalOcean App Platform, use `VISITOR_IP_HEADER=do-connecting-ip`.
+   - Do not make the backend public. It trusts the visitor address that the website sends.
+
+   If the website runs separately from the backend, set the same values for both.
+
    The backend keeps audits in a SQLite file, `backend/data/auditai.db`. On a host that deletes local files at each release, use a Postgres database instead. The backend makes its tables in a schema with the name `architec`.
    ```bash
    DATABASE_URL=postgresql://user:password@host:5432/database
@@ -110,6 +126,8 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 ### Privacy
 
 An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
+
+To limit misuse, the backend records the IP address of a visitor who makes or starts an audit. It deletes addresses that are older than 24 hours when the next audit starts.
 
 ---
 *Built for WildHacks 2026.*
