@@ -6,10 +6,9 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, LoaderCircle, RefreshCcw } from "lucide-react";
 
-import { GlassCard } from "@/components/ui/GlassCard";
 import type { VisualizationOverlayMode, VisualizationScenario, VisualizationSceneResponse } from "@/lib/visualization";
 
-const MapboxThreeScene = dynamic(() => import("@/components/visualization/MapboxThreeScene"), {
+const BuildingMapScene = dynamic(() => import("@/components/visualization/BuildingMapScene"), {
   ssr: false,
   loading: () => (
     <div className="flex h-full items-center justify-center text-[var(--text-secondary)]">
@@ -148,7 +147,7 @@ export default function VisualizationDevPage() {
             >
               <ArrowLeft className="h-4 w-4" /> Back to 3D Results
             </Link>
-            <h1 className="section-title text-navy">3D Visualization Dev</h1>
+            <h1 className="title">3D Visualization Dev</h1>
             <p className="mt-3 max-w-3xl text-sm leading-7 text-[var(--text-secondary)]">
               Load a saved audit directly and iterate on the roof overlay without rerunning the full survey.
             </p>
@@ -157,32 +156,32 @@ export default function VisualizationDevPage() {
 
         <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
           <div className="flex flex-col gap-4">
-            <GlassCard className="rounded-[2rem] p-5">
+            <section className="panel p-5">
               <div className="mb-4">
-                <h2 className="font-heading text-lg font-bold tracking-[-0.03em] text-navy">Load Audit</h2>
+                <h2 className="font-semibold">Load Audit</h2>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">Uses the last visualization audit id by default.</p>
               </div>
               <label className="block">
-                <span className="mb-2 block text-xs font-medium text-navy">Audit ID</span>
+                <span className="mb-2 block text-xs font-medium">Audit ID</span>
                 <input
                   value={draftAuditId}
                   onChange={(event) => setDraftAuditId(event.target.value)}
-                  className="w-full rounded-[1.1rem] border border-white/60 bg-white/40 px-4 py-3 text-sm text-navy outline-none transition focus:border-[rgba(20,104,183,0.4)]"
+                  className="field"
                   placeholder="Paste audit id"
                 />
               </label>
-              <div className="mt-3 flex gap-3">
+              <div className="mt-3 flex flex-wrap gap-3">
                 <button
                   type="button"
                   onClick={() => setAuditId(draftAuditId.trim())}
-                  className="rounded-full bg-[var(--accent-blue)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+                  className="btn-primary"
                 >
                   Load
                 </button>
                 <button
                   type="button"
                   onClick={() => setReloadNonce((current) => current + 1)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/65 bg-white/45 px-4 py-2 text-sm font-semibold text-navy transition hover:bg-white/65"
+                  className="btn-secondary"
                 >
                   <RefreshCcw className="h-4 w-4" /> Reload
                 </button>
@@ -193,22 +192,22 @@ export default function VisualizationDevPage() {
                     window.localStorage.removeItem(`${STORAGE_PAYLOAD_PREFIX}${auditId}`);
                     setReloadNonce((current) => current + 1);
                   }}
-                  className="rounded-full border border-white/65 bg-white/45 px-4 py-2 text-sm font-semibold text-navy transition hover:bg-white/65"
+                  className="btn-secondary"
                 >
                   Clear Cache
                 </button>
               </div>
-              <div className="mt-4 rounded-[1.2rem] border border-white/55 bg-white/30 px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <div className="mt-4 rounded-md bg-page px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {auditId ? `Loaded audit: ${auditId}` : "No audit selected."}
                 <br />
                 {sourceSummary}
               </div>
               {error ? <p className="mt-3 text-sm text-[var(--accent-red)]">{error}</p> : null}
-            </GlassCard>
+            </section>
 
-            <GlassCard className="rounded-[2rem] p-5">
+            <section className="panel p-5">
               <div className="mb-4">
-                <h2 className="font-heading text-lg font-bold tracking-[-0.03em] text-navy">Display</h2>
+                <h2 className="font-semibold">Display</h2>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {(["both", "solar", "thermal"] as VisualizationOverlayMode[]).map((mode) => (
@@ -216,10 +215,10 @@ export default function VisualizationDevPage() {
                     key={mode}
                     type="button"
                     onClick={() => setOverlay(mode)}
-                    className={`rounded-full px-3 py-2 text-sm transition ${
+                    className={`rounded-md border px-3 py-2 text-sm ${
                       overlay === mode
-                        ? "bg-[rgba(20,104,183,0.16)] text-mid-navy ring-1 ring-[rgba(20,104,183,0.35)]"
-                        : "bg-white/35 text-[var(--text-secondary)] ring-1 ring-white/45"
+                        ? "border-ink bg-ink text-white"
+                        : "border-line text-body"
                     }`}
                   >
                     {mode}
@@ -229,22 +228,22 @@ export default function VisualizationDevPage() {
               <button
                 type="button"
                 onClick={() => setParticlesEnabled((current) => !current)}
-                className="mt-3 w-full rounded-[1.1rem] border border-white/58 bg-white/34 px-4 py-3 text-left text-sm text-navy transition hover:bg-white/52"
+                className="btn-secondary mt-3 w-full"
               >
                 Particle flow: {particlesEnabled ? "On" : "Off"}
               </button>
-            </GlassCard>
+            </section>
 
-            <GlassCard className="rounded-[2rem] p-5">
+            <section className="panel p-5">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-heading text-lg font-bold tracking-[-0.03em] text-navy">Roof Alignment</h2>
+                  <h2 className="font-semibold">Roof Alignment</h2>
                   <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">Tune locally and tell me the final numbers.</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setRoofCalibration(DEFAULT_CALIBRATION)}
-                  className="rounded-full border border-white/65 bg-white/45 px-3 py-1.5 font-mono text-[0.64rem] uppercase tracking-[0.14em] text-[var(--text-muted)] transition hover:bg-white/65"
+                  className="btn-secondary"
                 >
                   Reset
                 </button>
@@ -255,10 +254,10 @@ export default function VisualizationDevPage() {
                 <CalibrationField label="Scale X" value={roofCalibration.scaleX} min={0.4} max={1.4} step={0.01} onChange={(value) => setRoofCalibration((current) => ({ ...current, scaleX: value }))} />
                 <CalibrationField label="Scale Y" value={roofCalibration.scaleY} min={0.4} max={1.4} step={0.01} onChange={(value) => setRoofCalibration((current) => ({ ...current, scaleY: value }))} />
               </div>
-            </GlassCard>
+            </section>
           </div>
 
-          <GlassCard className="overflow-hidden rounded-[2rem] p-0">
+          <section className="panel overflow-hidden">
             {isLoading || !data ? (
               <div className="flex h-[820px] items-center justify-center px-6 text-center text-[var(--text-secondary)]">
                 {error ? (
@@ -271,7 +270,7 @@ export default function VisualizationDevPage() {
               </div>
             ) : (
               <div className="h-[820px] overflow-hidden">
-                <MapboxThreeScene
+                <BuildingMapScene
                   data={data}
                   scenario={scenario}
                   overlay={overlay}
@@ -282,7 +281,7 @@ export default function VisualizationDevPage() {
                 />
               </div>
             )}
-          </GlassCard>
+          </section>
         </div>
       </div>
     </div>
@@ -305,10 +304,10 @@ function CalibrationField({
   onChange: (value: number) => void;
 }) {
   return (
-    <label className="rounded-[1.2rem] border border-white/58 bg-white/34 px-4 py-3">
+    <label className="rounded-md bg-page px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-medium text-navy">{label}</span>
-        <span className="font-mono text-[0.68rem] uppercase tracking-[0.12em] text-[var(--text-muted)]">{value.toFixed(3)}</span>
+        <span className="text-xs font-medium">{label}</span>
+        <span className="tabular text-xs text-[var(--text-muted)]">{value.toFixed(3)}</span>
       </div>
       <input
         type="range"
