@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib import error, request
 
 from ..analytics.financials import build_financial_projection, midpoint_from_range
+from ..analytics.interaction import MeasureSavings, remove_overlap
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
 from ..analytics.upgrade_costs import (
     COST_SOURCES,
@@ -31,7 +32,7 @@ from ..schemas import (
 
 
 SUMMER_MONTHS = {"06", "07", "08", "09"}
-# Measures act on the same energy use, so their savings cannot be added without a limit.
+# The savings of a full retrofit are not usually more than this part of the energy cost.
 MAX_TOTAL_SAVINGS_SHARE = 0.30
 # The longest useful life of the measures (new light fixtures). A measure with a longer payback never pays back.
 MAX_PAYBACK_YEARS = 20
@@ -114,7 +115,7 @@ class ReasoningService:
             except Exception:
                 selected = None
         recommendations = _limit_total_savings(
-            _materialize_recommendations(candidates, hypotheses, selected), analysis.totalCost * MAX_TOTAL_SAVINGS_SHARE
+            _materialize_recommendations(candidates, hypotheses, selected, analysis), analysis.totalCost * MAX_TOTAL_SAVINGS_SHARE
         )
         projections = [build_financial_projection(recommendation) for recommendation in recommendations]
         projection_map = {projection.recommendation_id: projection for projection in projections}
@@ -615,6 +616,7 @@ def _materialize_recommendations(
     candidates: list[CandidateMeasure],
     hypotheses: list[DiagnosticHypothesis],
     selection: list[dict[str, object]] | None,
+    analysis: AnalysisResults,
 ) -> list[ECMRecommendation]:
     candidate_map = {candidate.key: candidate for candidate in candidates}
     if selection:
@@ -630,6 +632,8 @@ def _materialize_recommendations(
             selection = None
     if not selection:
         chosen = [(candidate, "", index + 1) for index, candidate in enumerate(candidates[:4])]
+
+    chosen = _without_overlap(chosen, analysis)
 
     end_use_map: dict[str, list[str]] = {}
     for hypothesis in hypotheses:
@@ -662,6 +666,36 @@ def _materialize_recommendations(
             )
         )
     return recommendations
+
+
+def _without_overlap(
+    chosen: list[tuple[CandidateMeasure, str, int]], analysis: AnalysisResults
+) -> list[tuple[CandidateMeasure, str, int]]:
+    savings = remove_overlap(
+        [
+            MeasureSavings(
+                tuple(candidate.target_end_uses),
+                candidate.estimated_savings_kwh,
+                candidate.estimated_savings_therms,
+                candidate.estimated_savings_usd,
+            )
+            for candidate, _rationale, _priority in chosen
+        ],
+        analysis,
+    )
+    return [
+        (
+            replace(
+                candidate,
+                estimated_savings_kwh=round(saving.kwh),
+                estimated_savings_therms=round(saving.therms),
+                estimated_savings_usd=_round_savings(saving.usd),
+            ),
+            rationale,
+            priority,
+        )
+        for (candidate, rationale, priority), saving in zip(chosen, savings)
+    ]
 
 
 def _limit_total_savings(recommendations: list[ECMRecommendation], max_total_usd: float) -> list[ECMRecommendation]:
@@ -988,6 +1022,8 @@ def _deterministic_markdown(
             f"10-year NPV ${projection.npv_10y:,.0f}. "
             f"Model basis: {recommendation.rationale}"
         )
+    lines.append("")
+    lines.append("The savings of each upgrade are the savings after the upgrades above it.")
     lines.extend(
         [
             "",
