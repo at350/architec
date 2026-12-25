@@ -118,7 +118,10 @@
   "benchmark_eui": 70.9,
   "median_eui": 65.2,
   "top_quartile_eui": 46.8,
-  "source": "cbecs_2018_public_use"
+  "source": "cbecs_2018_public_use",
+  "source_eui": 360.0,
+  "source_median_eui": 112.1,
+  "source_percentile": 1.0
  },
  "analysis": {
   "totalElectricity": 17399123.0,
@@ -251,10 +254,14 @@
   "peerPercentile": 1.1,
   "clusterLabel": "Education, Cool, East North Central",
   "climateZone": "5A",
+  "electricityEmissionsTons": 7230.0,
+  "gasEmissionsTons": 6159.2,
+  "gridRegion": "RFCW",
   "anomalyCount": 2,
   "prism": {
    "base_temperature_f": 66.0,
    "r_squared": 0.996,
+   "cv_rmse": 0.0406,
    "baseload_kbtu_per_month": 5023036.66,
    "heating_slope_kbtu_per_hdd": 16663.6925,
    "cooling_slope_kbtu_per_cdd": 9055.5443,

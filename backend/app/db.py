@@ -242,6 +242,13 @@ def init_db(conn: Database) -> None:
           created_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS visitor_event (
+          event_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          visitor TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS audit_report (
           audit_id TEXT PRIMARY KEY,
           payload_json TEXT NOT NULL,

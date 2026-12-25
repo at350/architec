@@ -24,6 +24,7 @@ BUILDING = {
     "lightingType": "LED",
 }
 AUDIT_ROUTES = [
+    ("DELETE", ""),
     ("POST", "files"),
     ("POST", "run"),
     ("GET", "status"),
@@ -32,7 +33,7 @@ AUDIT_ROUTES = [
 ]
 
 
-class AuditAccessTest(unittest.TestCase):
+class AuditApiTestCase(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -53,6 +54,8 @@ class AuditAccessTest(unittest.TestCase):
         body = self.client.post("/audits", json={"building": BUILDING}).json()
         return body["audit_id"], {"Authorization": f"Bearer {body['access_token']}"}
 
+
+class AuditAccessTest(AuditApiTestCase):
     def test_owner_has_access(self) -> None:
         audit_id, headers = self.create()
         self.assertEqual(self.client.get(f"/audits/{audit_id}/status", headers=headers).status_code, 200)
@@ -63,13 +66,13 @@ class AuditAccessTest(unittest.TestCase):
         for method, route in AUDIT_ROUTES:
             for headers in ({}, other_headers, {"Authorization": "Bearer wrong"}):
                 with self.subTest(route=route, headers=headers):
-                    response = self.client.request(method, f"/audits/{audit_id}/{route}", headers=headers)
+                    response = self.client.request(method, f"/audits/{audit_id}/{route}".rstrip("/"), headers=headers)
                     self.assertEqual(response.status_code, 401)
 
     def test_no_audit_route_is_missing_from_the_list(self) -> None:
         paths = main.app.openapi()["paths"]
         found = {
-            (method.upper(), path.removeprefix("/audits/{audit_id}/"))
+            (method.upper(), path.removeprefix("/audits/{audit_id}").lstrip("/"))
             for path, methods in paths.items()
             if path.startswith("/audits/{audit_id}")
             for method in methods
@@ -91,7 +94,7 @@ class AuditAccessTest(unittest.TestCase):
     def test_upload_stays_in_the_audit_directory_and_hides_its_location(self) -> None:
         audit_id, headers = self.create()
         response = self.client.post(
-            f"/audits/{audit_id}/files", headers=headers, files={"files": ("../../my bill.pdf", b"%PDF", "application/pdf")}
+            f"/audits/{audit_id}/files", headers=headers, files={"files": ("../../my bill.pdf", b"%PDF-1.4", "application/pdf")}
         )
         self.assertEqual(response.status_code, 200)
         document = response.json()["uploaded"][0]
