@@ -4,10 +4,12 @@ import type { MonthlyBreakdown } from "./analysis";
 const KBTU_PER_KWH = 3.412;
 const KBTU_PER_THERM = 100;
 
-const HEADER = ["Month", "Electricity (kWh)", "Gas (therms)", "Total energy (kBtu)", "Cost (USD)", "Unusual month"];
-
-/** The monthly numbers of an audit as CSV text, with the units that are on the bills. */
-export function monthlyCsv(months: MonthlyBreakdown[]): string {
+/**
+ * The monthly numbers of an audit as CSV text, with the units that are on the bills.
+ * `fuelName` is "Fuels" for a building that uses fuel oil, propane or steam.
+ */
+export function monthlyCsv(months: MonthlyBreakdown[], fuelName = "Gas"): string {
+  const header = ["Month", "Electricity (kWh)", `${fuelName} (therms)`, "Total energy (kBtu)", "Cost (USD)", "Unusual month"];
   const rows = months.map((month) => [
     month.month,
     (month.electricKbtu / KBTU_PER_KWH).toFixed(0),
@@ -16,5 +18,5 @@ export function monthlyCsv(months: MonthlyBreakdown[]): string {
     month.cost.toFixed(2),
     month.isAnomaly ? "yes" : "no",
   ]);
-  return [HEADER, ...rows].map((row) => `${row.join(",")}\r\n`).join("");
+  return [header, ...rows].map((row) => `${row.join(",")}\r\n`).join("");
 }

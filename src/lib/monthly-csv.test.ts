@@ -26,3 +26,7 @@ test("does not put thousands separators in large numbers", () => {
   const csv = monthlyCsv([{ ...january, totalKbtu: 26247213.69 }]);
   assert.match(csv, /,26247214,/);
 });
+
+test("names the fuels of a building that does not use only gas", () => {
+  assert.match(monthlyCsv([january], "Fuels"), /,Fuels \(therms\),/);
+});

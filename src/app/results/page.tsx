@@ -10,7 +10,7 @@ import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
 import type { MonthlyBreakdown } from "@/lib/analysis";
-import { describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import { describeSourceEnergy, describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
 import { monthlyCsv } from "@/lib/monthly-csv";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
@@ -59,7 +59,13 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
       ? ["The energy use for each square foot is not usual. Check the floor area and the bills.", ...warnings]
       : warnings;
   const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
-  const emissions = formatEmissions(analysis.electricityEmissionsTons, analysis.gasEmissionsTons);
+  const emissions = formatEmissions(
+    analysis.electricityEmissionsTons,
+    analysis.gasEmissionsTons,
+    analysis.fuelMix ? "fuels" : "gas",
+  );
+  const fuelName = analysis.fuelMix ? "Fuels" : "Gas";
+  const sourceEnergy = describeSourceEnergy(peer?.source_eui, peer?.source_median_eui);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
 
   return (
@@ -111,8 +117,16 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
           <p className="mb-5 mt-1 text-body">
             {describeWeatherFit(analysis.prism?.cv_rmse, flaggedMonths.map((month) => month.month))}
           </p>
-          <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
-          <button type="button" onClick={() => downloadCsv(analysis.monthlyBreakdown)} className="text-link mt-5 py-2">
+          <MonthlyEnergyChart
+            months={analysis.monthlyBreakdown}
+            baseload={analysis.estimatedBaseload}
+            fuelName={fuelName}
+          />
+          <button
+            type="button"
+            onClick={() => downloadCsv(analysis.monthlyBreakdown, fuelName)}
+            className="text-link mt-5 py-2"
+          >
             Download the monthly numbers (CSV)
           </button>
         </section>
@@ -127,6 +141,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
                 {peer.archetype_label}. Climate zone {peer.climate_zone}.
               </p>
               <PeerComparison siteEUI={analysis.siteEUI} median={peer.median_eui} topQuartile={peer.top_quartile_eui} />
+              {sourceEnergy && <p className="mt-4 text-body">{sourceEnergy}</p>}
             </>
           ) : (
             <p className="mt-1 text-body">There is no comparison data for this building.</p>
@@ -197,8 +212,8 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
   );
 }
 
-function downloadCsv(months: MonthlyBreakdown[]) {
-  const url = URL.createObjectURL(new Blob([monthlyCsv(months)], { type: "text/csv" }));
+function downloadCsv(months: MonthlyBreakdown[], fuelName: string) {
+  const url = URL.createObjectURL(new Blob([monthlyCsv(months, fuelName)], { type: "text/csv" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = "architec-monthly-energy.csv";
