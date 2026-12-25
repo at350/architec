@@ -155,22 +155,25 @@ class WeatherService:
     ) -> list[WeatherMonthFeature]:
         station_id = str(station["id"])
         station_name = str(station.get("name") or station_id)
-        start_date, end_date = _month_bounds(months)
-        payload = self._request_noaa_json(
-            "/data",
-            {
-                "datasetid": "GHCND",
-                "stationid": station_id,
-                "startdate": start_date.isoformat(),
-                "enddate": end_date.isoformat(),
-                "datatypeid": ["TMIN", "TMAX"],
-                "units": "standard",
-                "limit": 1000,
-            },
-        )
-
-        rows = payload.get("results", [])
-        if not isinstance(rows, list) or not rows:
+        rows: list[object] = []
+        for year_months in _split_by_year(months):
+            start_date, end_date = _month_bounds(year_months)
+            payload = self._request_noaa_json(
+                "/data",
+                {
+                    "datasetid": "GHCND",
+                    "stationid": station_id,
+                    "startdate": start_date.isoformat(),
+                    "enddate": end_date.isoformat(),
+                    "datatypeid": ["TMIN", "TMAX"],
+                    "units": "standard",
+                    "limit": 1000,
+                },
+            )
+            results = payload.get("results", [])
+            if isinstance(results, list):
+                rows.extend(results)
+        if not rows:
             raise RuntimeError("NOAA daily summaries returned no rows")
 
         daily_temps: dict[str, dict[str, float]] = {}
@@ -234,6 +237,14 @@ class WeatherService:
             raise RuntimeError(exc.read().decode("utf-8")) from exc
         except Exception as exc:
             raise RuntimeError(str(exc)) from exc
+
+
+def _split_by_year(months: list[str]) -> list[list[str]]:
+    """NOAA permits a maximum of one year of daily data in each request."""
+    by_year: dict[str, list[str]] = {}
+    for month in sorted(months):
+        by_year.setdefault(month[:4], []).append(month)
+    return list(by_year.values())
 
 
 def _month_bounds(months: list[str]) -> tuple[date, date]:

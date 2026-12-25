@@ -1,0 +1,61 @@
+import unittest
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from backend.app.services.weather import WeatherService
+from backend.tests.factories import make_building
+
+STATION = {"id": "GHCND:USW00094846", "name": "O'Hare", "latitude": 41.96, "longitude": -87.93, "datacoverage": 1}
+
+
+class FakeNoaa:
+    """Answer like the NOAA API, which refuses more than one year of daily data."""
+
+    def __init__(self, stations=(STATION,), first_day="2000-01-01", last_day="2030-01-01"):
+        self.stations = stations
+        self.first_day = first_day
+        self.last_day = last_day
+        self.data_requests = []
+
+    def __call__(self, path, params):
+        if path == "/stations":
+            return {"results": [{"mindate": self.first_day, "maxdate": self.last_day, **row} for row in self.stations]}
+        self.data_requests.append(params)
+        start, end = date.fromisoformat(params["startdate"]), date.fromisoformat(params["enddate"])
+        if (end - start).days >= 366:
+            raise RuntimeError("The date range must be less than 1 year.")
+        rows = []
+        day = start
+        while day <= end:
+            if self.has_day(params["stationid"], day):
+                rows.append({"date": f"{day}T00:00:00", "datatype": "TMIN", "value": 20})
+                rows.append({"date": f"{day}T00:00:00", "datatype": "TMAX", "value": 40})
+            day += timedelta(days=1)
+        return {"results": rows[: params["limit"]]}
+
+    def has_day(self, _station, day):
+        return self.first_day <= day.isoformat() <= self.last_day
+
+
+def monthly_weather(noaa, months):
+    service = WeatherService("token")
+    with (
+        patch.object(service, "_request_noaa_json", side_effect=noaa),
+        patch("backend.app.services.weather.save_fixture"),
+    ):
+        return service.build_monthly_features(make_building(), months)
+
+
+class NoaaTests(unittest.TestCase):
+    def test_bills_from_more_than_one_year(self):
+        months = [f"{year}-{month:02d}" for year in (2023, 2024, 2025) for month in range(1, 13)]
+        noaa = FakeNoaa()
+        weather = monthly_weather(noaa, months)
+        self.assertEqual(len(noaa.data_requests), 3)
+        self.assertEqual([feature.month for feature in weather], months)
+        self.assertEqual({feature.source for feature in weather}, {"noaa"})
+        self.assertEqual((weather[0].avg_temp_f, weather[0].hdd), (30, 35 * 31))
+
+
+if __name__ == "__main__":
+    unittest.main()
