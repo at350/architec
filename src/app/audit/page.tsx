@@ -11,6 +11,7 @@ import { FileUpload } from "@/components/ui/FileUpload";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
+import { waitForAudit } from "@/lib/audit-polling";
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
@@ -263,24 +264,17 @@ export default function AuditWizard() {
         throw new Error(runData.error || runData.detail || "Failed to queue audit");
       }
 
-      for (let attempt = 0; attempt < 120; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
-        const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
-        if (!statusResponse.ok) {
-          throw new Error(statusData.detail || "Failed to fetch audit status");
-        }
-
-        setAnalysisStage(stageToIndex[statusData.stage]);
-
-        if (statusData.status === "failed") {
-          throw new Error(statusData.error || "Audit analysis failed");
-        }
-
-        if (statusData.status === "completed" || statusData.status === "needs_review") {
-          break;
-        }
-      }
+      await waitForAudit({
+        getStatus: async () => {
+          const statusResponse = await fetch(`/api/audits/${auditId}/status`, { cache: "no-store" });
+          const statusData = (await statusResponse.json()) as AuditStatus & { detail?: string };
+          if (!statusResponse.ok) {
+            throw new Error(statusData.detail || "Failed to fetch audit status");
+          }
+          return statusData;
+        },
+        onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
+      });
 
       const resultsResponse = await fetch(`/api/audits/${auditId}/results`, { cache: "no-store" });
       const resultsData = await resultsResponse.json();
