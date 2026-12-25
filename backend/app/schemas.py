@@ -81,6 +81,8 @@ class OCRReading(BaseModel):
     therms: float = 0
     peak_kw: float | None = None
     cost: float = 0
+    electric_cost: float | None = None
+    gas_cost: float | None = None
     confidence: float = Field(default=0.5, ge=0, le=1)
     source_document_id: str
     source_pages: list[int] = Field(default_factory=list)
@@ -102,6 +104,8 @@ class NormalizedUtilityReading(BaseModel):
     therms: float = 0
     peak_kw: float | None = None
     cost: float = 0
+    electric_cost: float | None = None
+    gas_cost: float | None = None
     confidence: float = Field(default=0.5, ge=0, le=1)
     warnings: list[str] = Field(default_factory=list)
     source_document_ids: list[str] = Field(default_factory=list)
@@ -133,6 +137,8 @@ class ChangepointSignal(BaseModel):
 class PrismFit(BaseModel):
     base_temperature_f: float
     r_squared: float
+    # Typical monthly difference between the model and the bills, as a part of the mean energy use.
+    cv_rmse: float | None = None
     baseload_kbtu_per_month: float
     heating_slope_kbtu_per_hdd: float
     cooling_slope_kbtu_per_cdd: float
@@ -183,8 +189,14 @@ class AnalysisResults(BaseModel):
     peerPercentile: float
     clusterLabel: str
     climateZone: str
+    # Metric tons of CO2 equivalent for each year. Audits from before this calculation do not have them.
+    electricityEmissionsTons: float | None = None
+    gasEmissionsTons: float | None = None
+    gridRegion: str | None = None
     anomalyCount: int
     prism: PrismFit
+    # Price of electricity divided by the price of gas, for the same energy.
+    electricGasPriceRatio: float = 4.0
 
 
 class DiagnosticHypothesis(BaseModel):
@@ -260,76 +272,3 @@ class AuditResultsResponse(BaseModel):
     report: AuditReportArtifact
     warnings: list[str] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class LocalPoint(BaseModel):
-    x: float
-    z: float
-
-
-class MeshGeometry(BaseModel):
-    vertices: list[float]
-    indices: list[int]
-    normals: list[float] = Field(default_factory=list)
-
-
-class SceneBuilding(BaseModel):
-    origin: dict[str, float]
-    height_m: float
-    footprint: list[LocalPoint]
-    roofMesh: MeshGeometry
-
-
-class VisualizationGrid(BaseModel):
-    width: int
-    height: int
-    values: list[float]
-
-
-class SolarSegmentStat(BaseModel):
-    pitchDegrees: float
-    azimuthDegrees: float
-    areaMeters2: float
-    sunshineQuantiles: list[float]
-
-
-class SceneSolar(BaseModel):
-    source: str
-    imageryDate: dict[str, int] | None = None
-    imageryProcessedDate: dict[str, int] | None = None
-    roofStats: dict[str, Any]
-    roofSegmentStats: list[SolarSegmentStat]
-    annualFluxGrid: VisualizationGrid
-    monthlyFluxGrids: list[dict[str, Any]]
-    roofMaskGrid: VisualizationGrid
-    gridRadiusMeters: float = 100.0
-
-
-class VisualizationSurface(BaseModel):
-    id: str
-    kind: str
-    patchGrid: dict[str, int]
-    baseFluxWm2: float
-    normalizedIntensity: float
-    emitterRate: float
-    direction: str
-    patchValues: list[float]
-
-
-class ParticleEmitter(BaseModel):
-    surfaceId: str
-    rate: float
-    speed: float
-
-
-class SceneThermal(BaseModel):
-    source: str
-    surfaces: list[VisualizationSurface]
-    assumptions: dict[str, Any]
-    particleEmitters: list[ParticleEmitter] = Field(default_factory=list)
-
-
-class ScenePayloadResponse(BaseModel):
-    building: SceneBuilding
-    solar: SceneSolar
-    thermal: SceneThermal

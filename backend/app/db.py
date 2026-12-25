@@ -169,6 +169,15 @@ def init_db(conn: Database) -> None:
           updated_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS api_usage (
+          usage_id TEXT PRIMARY KEY,
+          model TEXT NOT NULL,
+          input_tokens INTEGER NOT NULL,
+          output_tokens INTEGER NOT NULL,
+          cost_usd DOUBLE PRECISION NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS uploaded_document (
           document_id TEXT PRIMARY KEY,
           audit_id TEXT NOT NULL,
@@ -230,6 +239,13 @@ def init_db(conn: Database) -> None:
           projection_id TEXT PRIMARY KEY,
           audit_id TEXT NOT NULL,
           payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS visitor_event (
+          event_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          visitor TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
 

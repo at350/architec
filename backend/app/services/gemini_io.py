@@ -7,26 +7,9 @@ from typing import Any
 
 _logger = logging.getLogger("auditai.gemini")
 
-_CALLS = (
-    "ocr.extract (REST generateContent, JSON bill readings)",
-    "reasoning.diagnose (REST generateContent, JSON hypotheses)",
-    "reasoning.select_recommendations (REST generateContent, JSON selected ECM keys)",
-    "reasoning.write_report (REST generateContent, markdown text)",
-)
-
 
 def log_gemini_enabled() -> bool:
     return os.getenv("AUDITAI_LOG_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
-
-
-def registered_call_sites() -> tuple[str, ...]:
-    return _CALLS
-
-
-def _truncate(value: str, max_len: int) -> str:
-    if len(value) <= max_len:
-        return value
-    return f"{value[:max_len]}...({len(value)} chars total)"
 
 
 def _jsonable(value: Any) -> Any:
