@@ -155,6 +155,10 @@ class PeerClusterAssignment(BaseModel):
     median_eui: float
     top_quartile_eui: float
     source: str = "cbecs_seed"
+    # Source energy includes the losses at power plants and in the grid. Older audits do not have it.
+    source_eui: float | None = None
+    source_median_eui: float | None = None
+    source_percentile: float | None = None
 
 
 class MonthlyBreakdown(BaseModel):
