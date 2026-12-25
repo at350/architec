@@ -11,9 +11,10 @@ const SECTIONS = [
   {
     title: "One year of energy",
     paragraphs: [
-      "The audit adds your electricity and gas for 12 calendar months. If a month has two bills for the same energy, the audit uses the bill that it read best. If a month has bills from more than one year, it uses their average.",
+      "The audit adds your electricity, gas and other fuels for 12 calendar months. If a month has two bills for the same energy, the audit uses the bill that it read best. If a month has bills from more than one year, it uses their average.",
       "If a month has no bill, the audit estimates it and shows a warning.",
-      "To add electricity and gas, the audit changes them to the same unit: 1 kWh is 3.412 kBtu, and 1 therm is 100 kBtu. The total divided by the floor area is the energy use for each square foot.",
+      "Fuel oil and propane bills show deliveries, not the use in each month. The audit divides the deliveries between the months with the usual local weather.",
+      "To add the electricity and the fuels, the audit changes them to the same unit: 1 kWh is 3.412 kBtu, and 1 therm is 100 kBtu. The total divided by the floor area is the energy use for each square foot.",
     ],
   },
   {
@@ -30,6 +31,7 @@ const SECTIONS = [
       "The comparison uses about 6,300 buildings from the 2018 Commercial Buildings Energy Consumption Survey of the U.S. government.",
       "Buildings count more if they have the same use, climate and region as your building, and a similar size, age, number of floors, occupancy and operating hours.",
       "The rank shows the share of these buildings that use more energy for each square foot. A rank of 80 means that your building uses less energy than 80% of them. The survey has no apartment buildings, so the rank of an apartment building is only approximate.",
+      "A second comparison includes the energy that is lost at power plants and in the grid. It uses the national factors of ENERGY STAR.",
     ],
   },
   {
