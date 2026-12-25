@@ -9,7 +9,7 @@ Traditional commercial energy audits cost between $15,000 and $50,000 and take m
 ### Key Features
 - **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.8 Flash.
 - **Weather-Aware Normalization**: Separates heating, cooling, and baseload consumption using statistical regression and local weather data.
-- **3D Digital Twin**: An interactive Mapbox and Three.js visualization that layers solar heatmaps and volumetric thermal plumes onto building models to show energy loss and upgrade potential.
+- **3D Digital Twin**: An interactive MapLibre and Three.js visualization that layers solar heatmaps and volumetric thermal plumes onto building models to show energy loss and upgrade potential.
 - **AI Analysis Manager**: A conversational voice assistant powered by ElevenLabs that allows owners to explore their audit results and conservation measures through natural dialogue.
 - **Prioritized ECMs**: Ranked Energy Conservation Measures (ECMs) with estimated annual savings, simple payback periods, and implementation complexity.
 
@@ -24,7 +24,7 @@ AuditAI was built using a modern, agentic development workflow and high-performa
 - **Appifex AI**: Leveraged for rapid UI and backend prototyping directly from natural language prompts, bypassing manual boilerplate setup.
 
 ### Visualization & Spatial Data
-- **Mapbox GL & Three.js**: Deliver the 3D building shell and spatial rendering.
+- **MapLibre GL & Three.js**: Deliver the 3D building shell and spatial rendering. The map data comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key.
 - **Solar estimate**: A simple calculation from the floor area, the number of floors and the latitude. It does not use roof images.
 
 ### Infrastructure
@@ -54,6 +54,12 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
    NEXT_PUBLIC_MAPBOX_TOKEN=your_token
    # Add other keys as needed, such as NOAA_API_TOKEN
+   ```
+
+   The maps need no key. To use a different map provider, or one that you host, set these addresses to MapLibre styles that use the OpenMapTiles data format:
+   ```bash
+   NEXT_PUBLIC_MAP_STYLE_LIGHT=https://tiles.openfreemap.org/styles/positron
+   NEXT_PUBLIC_MAP_STYLE_DARK=https://tiles.openfreemap.org/styles/dark
    ```
 
    To keep uploaded bills in Supabase Storage, also set these variables for the backend. Without them, bills stay on the backend's disk.
