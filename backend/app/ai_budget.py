@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import sqlite3
 import uuid
 from datetime import UTC, datetime
 from threading import Lock
+
+from .db import Database
 
 
 class AIBudgetReached(Exception):
@@ -18,7 +19,7 @@ class AIBudget:
 
     def __init__(
         self,
-        conn: sqlite3.Connection,
+        conn: Database,
         *,
         monthly_limit_usd: float,
         input_usd_per_million: float,
