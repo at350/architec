@@ -8,6 +8,7 @@ test("shows the emissions of electricity and gas", () => {
     formatEmissions(7000, 3000),
     "The energy use causes about 10,000 metric tons of CO₂ each year: 70% from electricity and 30% from gas.",
   );
+  assert.match(formatEmissions(1, 1, "fuels") ?? "", /50% from fuels\.$/);
   assert.match(formatEmissions(4.26, 0) ?? "", /about 4\.3 metric tons.*100% from electricity and 0% from gas/);
 });
 
