@@ -1,0 +1,78 @@
+# Settings for DigitalOcean App Platform. This file alone does not put the site online.
+#
+# Before the first release:
+# 1. Make a managed PostgreSQL database with the name "architec-db". A development database
+#    is not sufficient, because its user cannot always make the schema that the backend needs.
+# 2. Set the values of the secrets in the DigitalOcean control panel. Do not write them in this file.
+#
+# Then: doctl apps create --spec .do/app.yaml
+name: architec
+region: nyc
+
+services:
+  # The website is the only part that visitors can reach.
+  - name: web
+    github:
+      repo: at350/architec
+      branch: main
+      deploy_on_push: false
+    dockerfile_path: Dockerfile
+    http_port: 3000
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    instance_count: 1
+    envs:
+      - key: ARCHITEC_BACKEND_URL
+        value: http://backend:8000
+        scope: RUN_TIME
+      # The header in which App Platform gives the address of the visitor, for the daily limits.
+      - key: VISITOR_IP_HEADER
+        value: do-connecting-ip
+        scope: RUN_TIME
+
+  # With internal_ports and no http_port, the internet cannot reach the backend. It must stay
+  # so, because the backend trusts the visitor address that the website sends.
+  - name: backend
+    github:
+      repo: at350/architec
+      branch: main
+      deploy_on_push: false
+    dockerfile_path: backend/Dockerfile
+    internal_ports: [8000]
+    instance_size_slug: apps-s-1vcpu-1gb
+    instance_count: 1
+    health_check:
+      http_path: /health
+      port: 8000
+      initial_delay_seconds: 20
+      timeout_seconds: 5
+    envs:
+      - key: DATABASE_URL
+        value: ${architec-db.DATABASE_URL}
+        scope: RUN_TIME
+      - key: GEMINI_API_KEY
+        type: SECRET
+        scope: RUN_TIME
+      - key: NOAA_API_TOKEN
+        type: SECRET
+        scope: RUN_TIME
+      # App Platform deletes local files at each release. Supabase keeps the uploaded bills.
+      - key: SUPABASE_URL
+        type: SECRET
+        scope: RUN_TIME
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        type: SECRET
+        scope: RUN_TIME
+
+databases:
+  - name: architec-db
+    engine: PG
+    production: true
+    cluster_name: architec-db
+
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /
+      component:
+        name: web
