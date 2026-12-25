@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Iterable
 
@@ -36,6 +37,15 @@ from .services.reasoning import ReasoningService
 from .services.weather import WeatherService
 
 
+logger = logging.getLogger(__name__)
+
+UNEXPECTED_FAILURE = "The audit stopped because of an unexpected problem. Try again in a few minutes."
+
+
+class AuditInputError(RuntimeError):
+    """The audit cannot use what the visitor sent. The visitor sees this text."""
+
+
 class AuditPipeline:
     def __init__(
         self,
@@ -58,7 +68,7 @@ class AuditPipeline:
             self.repository.update_status(audit_id, status="running", stage="ocr", progress=10)
             documents = self.repository.list_documents(audit_id)
             if not documents:
-                raise RuntimeError("Upload a minimum of one utility bill to start the audit.")
+                raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
             raw_readings = self._extract_documents(documents)
             self.repository.save_raw_readings(audit_id, raw_readings)
 
@@ -66,11 +76,14 @@ class AuditPipeline:
             normalized = self._normalize_readings(raw_readings, warnings)
             if not normalized:
                 if any(self._is_image_document(document) for document in documents):
-                    raise RuntimeError(
-                        "No utility data could be extracted from the uploaded images. "
-                        "Configure GEMINI_API_KEY for image OCR, or upload embedded-text PDFs."
+                    raise AuditInputError(
+                        "The audit found no energy data in your images. "
+                        "Use the PDF bills from the website of your utility company."
                     )
-                raise RuntimeError("No utility data could be extracted from the uploaded files.")
+                raise AuditInputError(
+                    "The audit found no energy data in your files. "
+                    "Make sure that they are electricity or gas bills, and use PDF bills from the website of your utility company."
+                )
             self.repository.save_normalized_readings(audit_id, normalized)
 
             self.repository.update_status(audit_id, status="running", stage="weather", progress=40, warnings=warnings)
@@ -147,7 +160,11 @@ class AuditPipeline:
                 metadata={"anomalies": [signal.model_dump() for signal in anomalies]},
             )
         except Exception as exc:
-            self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=str(exc))
+            # The text of other errors can contain server details, so it goes only to the log.
+            message = str(exc) if isinstance(exc, AuditInputError) else UNEXPECTED_FAILURE
+            if not isinstance(exc, AuditInputError):
+                logger.exception("Audit %s failed", audit_id)
+            self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
 
     def rerun_from_review(self, audit_id: str) -> None:
