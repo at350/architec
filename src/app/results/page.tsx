@@ -56,8 +56,6 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
     ratio > 10 || (ratio > 0 && ratio < 0.1)
       ? ["The energy use for each square foot is not usual. Check the floor area and the bills.", ...warnings]
       : warnings;
-  const isWeatherMeasured =
-    isDemo || (audit.weatherFeatures.length > 0 && audit.weatherFeatures.every((month) => month.source === "noaa"));
   const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
 
@@ -110,7 +108,6 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
             {flaggedMonths.length > 0
               ? `Look at ${flaggedMonths.map((month) => formatMonth(month.month, true)).join(", ")}. The weather does not explain the energy use.`
               : "The weather explains the energy use in each month."}
-            {!isWeatherMeasured && " This audit used average weather, because measured weather is not available for all months."}
           </p>
           <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
         </section>
