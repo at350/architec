@@ -55,6 +55,14 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    # Add other keys as needed for Solar and NOAA
    ```
 
+   To keep uploaded bills in Supabase Storage, also set these variables for the backend. Without them, bills stay on the backend's disk.
+   ```bash
+   SUPABASE_URL=https://your-project.supabase.co
+   # Secret. Give it only to the backend, and never use a NEXT_PUBLIC_ name for it.
+   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+   ```
+   Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
+
    The address search needs no key. It sends the typed address to [Photon](https://photon.komoot.io), and to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) if Photon has no answer after the visitor pushes the search button. Both are free for reasonable use only. For a site with many visitors, host your own and set these variables:
    ```bash
    PHOTON_URL=https://photon.komoot.io/api
@@ -64,14 +72,6 @@ AuditAI was built using a modern, agentic development workflow and high-performa
    # Add a contact address, so that the services can tell you about problems.
    GEOCODER_USER_AGENT="Architec/1.0 (energy audit web app)"
    ```
-
-   To keep uploaded bills in Supabase Storage, also set these variables for the backend. Without them, bills stay on the backend's disk.
-   ```bash
-   SUPABASE_URL=https://your-project.supabase.co
-   # Secret. Give it only to the backend, and never use a NEXT_PUBLIC_ name for it.
-   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-   ```
-   Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
 
 3. **Run the Application**:
    Open two terminals from the repository root:
