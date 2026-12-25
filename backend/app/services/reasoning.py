@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass, replace
-from urllib import error, request
 
+from ..ai_budget import AIBudget
 from ..analytics.financials import build_financial_projection, midpoint_from_range
 from ..analytics.interaction import MeasureSavings, remove_overlap
 from ..analytics.prism import KWH_TO_KBTU, THERMS_TO_KBTU
@@ -16,6 +16,7 @@ from ..analytics.upgrade_costs import (
     tuning_cost,
 )
 from ..config import settings
+from .gemini_client import generate_content, generation_config, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
 
@@ -36,7 +37,6 @@ SUMMER_MONTHS = {"06", "07", "08", "09"}
 MAX_TOTAL_SAVINGS_SHARE = 0.30
 # The longest useful life of the measures (new light fixtures). A measure with a longer payback never pays back.
 MAX_PAYBACK_YEARS = 20
-GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
 @dataclass(frozen=True)
@@ -80,8 +80,9 @@ class CandidateMeasure:
 
 
 class ReasoningService:
-    def __init__(self, gemini_api_key: str, model: str) -> None:
+    def __init__(self, gemini_api_key: str, model: str, budget: AIBudget | None = None) -> None:
         self.gemini_api_key = gemini_api_key
+        self.budget = budget
         self.model = model
 
     def diagnose(
@@ -346,11 +347,7 @@ Structured context:
         payload = self._request_gemini(
             prompt,
             operation=operation,
-            generation_config={
-                "temperature": 0.2,
-                "responseMimeType": "application/json",
-                "maxOutputTokens": 4096,
-            },
+            generation_config=generation_config(json_answer=True),
         )
         try:
             parsed_obj = json.loads(payload)
@@ -375,10 +372,7 @@ Structured context:
         return self._request_gemini(
             prompt,
             operation=operation,
-            generation_config={
-                "temperature": 0.3,
-                "maxOutputTokens": 8192,
-            },
+            generation_config=generation_config(json_answer=False),
         )
 
     def _request_gemini(
@@ -410,22 +404,12 @@ Structured context:
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": generation_config,
         }
-        req = request.Request(
-            url=f"{GEMINI_API_BASE}/{self.model}:generateContent?key={self.gemini_api_key}",
-            method="POST",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+        parsed = generate_content(
+            api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload, budget=self.budget
         )
         try:
-            with request.urlopen(req, timeout=90) as response:
-                parsed = json.loads(response.read().decode("utf-8"))
-        except error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            log_gemini_event(operation, "http_error", model=self.model, status=exc.code, body_preview=body[:1200])
-            raise RuntimeError(body) from exc
-        try:
-            text = parsed["candidates"][0]["content"]["parts"][0]["text"]
-        except (KeyError, IndexError, TypeError) as exc:
+            text = response_text(parsed)
+        except RuntimeError:
             log_gemini_event(
                 operation,
                 "response_unexpected_shape",
@@ -433,7 +417,7 @@ Structured context:
                 top_level_keys=list(parsed.keys()) if isinstance(parsed, dict) else None,
                 payload_preview=json.dumps(parsed, default=str)[:2000],
             )
-            raise RuntimeError(f"Unexpected Gemini response payload: {parsed}") from exc
+            raise
         log_gemini_event(
             operation,
             "response_raw",

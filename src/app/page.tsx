@@ -8,8 +8,11 @@ import { useCallback, useState } from "react";
 
 import { AuditTerminal } from "@/components/site/AuditTerminal";
 import { IntroOverlay, useIntroSeen } from "@/components/site/IntroOverlay";
+import { LandingNavbar } from "@/components/site/LandingNavbar";
 import { AnimateIn, StaggerGrid, StaggerItem } from "@/components/ui/AnimateIn";
 import { TypewriterCycle } from "@/components/ui/TypewriterCycle";
+
+import "./landing.css";
 
 const stats = [
   { value: "$15K–$50K", label: "Traditional audit cost" },
@@ -131,7 +134,8 @@ export default function Home() {
   });
 
   return (
-    <main className="relative overflow-hidden">
+    <main className="landing relative overflow-hidden">
+      <LandingNavbar />
       <IntroOverlay onSplitting={handleSplitting} onDone={handleDone} />
       {/* ─── Hero ─────────────────────────────────────────── */}
       <section className="relative min-h-screen overflow-hidden">
