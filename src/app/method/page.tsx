@@ -33,10 +33,16 @@ const SECTIONS = [
     ],
   },
   {
+    title: "Carbon emissions",
+    paragraphs: [
+      "The audit uses emission factors from the U.S. Environmental Protection Agency. For electricity, it uses the factor of the grid region near the building, because each region makes its electricity in a different way.",
+    ],
+  },
+  {
     title: "Upgrades, costs and savings",
     paragraphs: [
-      "Fixed formulas estimate the savings of each upgrade from your energy use, your energy cost, and the type, age and hours of the building. The savings of all upgrades together are never more than 30% of your energy cost for one year.",
-      "The cost of each upgrade is a range from general values, not a price from a contractor. The payback time is the middle of this range divided by the savings of one year.",
+      "Fixed formulas estimate the savings of each upgrade from your energy use, your energy cost, and the type, age and hours of the building. If two upgrades act on the same energy, the audit does not count the same savings two times. The savings of all upgrades together are never more than 30% of your energy cost for one year.",
+      "The cost of each upgrade is a typical range from published studies by U.S. national laboratories and the General Services Administration. It is not a price from a contractor. The payback time is the middle of this range divided by the savings of one year. The audit does not show an upgrade that takes more than 20 years to pay back.",
       "The net value after 10 years assumes that energy prices increase 3% each year. It uses a discount rate of 8%.",
     ],
   },
