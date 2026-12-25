@@ -26,6 +26,15 @@ export function saveAuditId(auditId: string, storage: Pick<Storage, "setItem"> |
   }
 }
 
+/** Forget the audit after its deletion. */
+export function forgetAuditId(storage: Pick<Storage, "removeItem"> | null = getStorage()) {
+  try {
+    storage?.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage is blocked, so there is no ID to remove.
+  }
+}
+
 /** Remember the audit that runs now, so that a refresh of the page continues to wait for it. */
 export function saveRunningAuditId(auditId: string, storage: Pick<Storage, "setItem"> | null = getStorage()) {
   try {
