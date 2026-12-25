@@ -9,7 +9,8 @@
     "backend:start": "./.venv/bin/uvicorn backend.app.main:app --host 0.0.0.0 --port 8000",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@elevenlabs/convai-widget-embed": "^0.11.3",

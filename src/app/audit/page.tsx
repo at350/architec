@@ -11,6 +11,7 @@ import { FileUpload } from "@/components/ui/FileUpload";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
+import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
@@ -69,21 +70,6 @@ function getLocationProfilePreset(feature: LocationSuggestion): Partial<Building
     return TECH_INSTITUTE_PROFILE_PRESET;
   }
   return {};
-}
-
-/** What the visitor must still fill in, for each step. An empty list means that the step is complete. */
-function getMissingFields(buildingInfo: BuildingInfo, step: number): string[] {
-  const missing: string[] = [];
-  if (step === 0 && !buildingInfo.address.trim()) {
-    missing.push("location");
-  }
-  if (step === 1) {
-    if (buildingInfo.squareFeet <= 0) missing.push("floor area");
-    if (buildingInfo.yearBuilt < 1800) missing.push("year of construction");
-    if (buildingInfo.floors <= 0) missing.push("number of floors");
-    if (buildingInfo.operatingHours <= 0) missing.push("opening hours");
-  }
-  return missing;
 }
 
 export default function AuditWizard() {
@@ -219,9 +205,10 @@ export default function AuditWizard() {
   };
 
   const runFullAnalysis = async () => {
-    const missing = steps.flatMap((_, step) => getMissingFields(buildingInfo, step));
-    if (missing.length > 0) {
-      setAnalysisError(`Add the ${missing.join(", ")} before you run the audit.`);
+    const firstWrongStep = steps.findIndex((_, step) => checkStep(buildingInfo, step).message !== "");
+    if (firstWrongStep !== -1) {
+      goToStep(firstWrongStep);
+      setStepError(checkStep(buildingInfo, firstWrongStep).message);
       return;
     }
 
@@ -309,18 +296,16 @@ export default function AuditWizard() {
   };
 
   const continueToNextStep = () => {
-    const missing = getMissingFields(buildingInfo, activeStep);
-    if (missing.length > 0) {
-      setStepError(
-        activeStep === 0 ? "Search for your building and select it in the list." : `Add the ${missing.join(", ")}.`,
-      );
+    const { message } = checkStep(buildingInfo, activeStep);
+    if (message) {
+      setStepError(message);
       return;
     }
     goToStep(activeStep + 1);
   };
 
   const showInvalid = (field: string) =>
-    stepError !== "" && getMissingFields(buildingInfo, activeStep).includes(field);
+    stepError !== "" && checkStep(buildingInfo, activeStep).invalidFields.includes(field);
 
   if (isSubmitting) {
     return (
@@ -396,7 +381,7 @@ export default function AuditWizard() {
                     setStepError("");
                   }}
                   aria-label="Address or name of the building"
-                  aria-invalid={showInvalid("location")}
+                  aria-invalid={showInvalid("address")}
                   autoComplete="off"
                   placeholder="For example, 233 S Wacker Dr, Chicago"
                   className="field flex-1"
@@ -483,35 +468,39 @@ export default function AuditWizard() {
                 <NumberField
                   label="Floor area"
                   unit="square feet, all floors"
+                  name="squareFeet"
                   value={buildingInfo.squareFeet}
-                  invalid={showInvalid("floor area")}
+                  invalid={showInvalid("squareFeet")}
                   onChange={(squareFeet) => setBuildingInfo({ squareFeet })}
                 />
                 <NumberField
                   label="Year of construction"
+                  name="yearBuilt"
                   value={buildingInfo.yearBuilt}
-                  invalid={showInvalid("year of construction")}
+                  invalid={showInvalid("yearBuilt")}
                   onChange={(yearBuilt) => setBuildingInfo({ yearBuilt })}
                 />
                 <NumberField
                   label="Number of floors"
+                  name="floors"
                   value={buildingInfo.floors}
-                  invalid={showInvalid("number of floors")}
+                  invalid={showInvalid("floors")}
                   onChange={(floors) => setBuildingInfo({ floors })}
                 />
                 <NumberField
                   label="Opening hours"
                   unit="hours each week"
-                  max={168}
+                  name="operatingHours"
                   value={buildingInfo.operatingHours}
-                  invalid={showInvalid("opening hours")}
+                  invalid={showInvalid("operatingHours")}
                   onChange={(operatingHours) => setBuildingInfo({ operatingHours })}
                 />
                 <NumberField
                   label="Usual occupancy"
                   unit="% of capacity"
-                  max={100}
+                  name="occupancy"
                   value={buildingInfo.occupancy}
+                  invalid={showInvalid("occupancy")}
                   onChange={(occupancy) => setBuildingInfo({ occupancy })}
                 />
               </div>
@@ -648,16 +637,16 @@ function FormField({ label, unit, children }: { label: string; unit?: string; ch
 function NumberField({
   label,
   unit,
+  name,
   value,
-  max,
   invalid,
   onChange,
 }: {
   label: string;
   unit?: string;
+  name: NumberFieldName;
   value: number;
-  max?: number;
-  invalid?: boolean;
+  invalid: boolean;
   onChange: (value: number) => void;
 }) {
   return (
@@ -665,14 +654,11 @@ function NumberField({
       <input
         type="number"
         inputMode="numeric"
-        min={0}
-        max={max}
+        min={NUMBER_FIELDS[name].min}
+        max={NUMBER_FIELDS[name].max}
         value={value || ""}
         aria-invalid={invalid}
-        onChange={(event) => {
-          const next = Math.max(0, Number(event.target.value) || 0);
-          onChange(max === undefined ? next : Math.min(next, max));
-        }}
+        onChange={(event) => onChange(parseWholeNumber(event.target.value))}
         className="field tabular"
       />
     </FormField>
