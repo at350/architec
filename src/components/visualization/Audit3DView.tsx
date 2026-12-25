@@ -9,14 +9,12 @@ import { formatMoney } from "@/lib/format";
 import type { VisualizationSceneResponse, VisualizationOverlayMode, VisualizationScenario } from "@/lib/visualization";
 import { applyScenarioToThermal } from "@/lib/visualization";
 
-const MapboxThreeScene = dynamic(() => import("@/components/visualization/MapboxThreeScene"), {
+const BuildingMapScene = dynamic(() => import("@/components/visualization/BuildingMapScene"), {
   ssr: false,
   loading: () => (
     <p className="flex h-full items-center justify-center text-body">Loading the 3D view</p>
   ),
 });
-
-const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
 type HoverCard = {
   title: string;
@@ -99,9 +97,7 @@ export default function Audit3DView() {
     return null;
   }
 
-  const statusText = !MAPBOX_TOKEN
-    ? "The 3D view is not set up on this site. It needs a Mapbox token."
-    : error || (data ? "" : "Loading the building");
+  const statusText = error || (data ? "" : "Loading the building");
 
   return (
     <main className="mx-auto max-w-[80rem] px-5 pb-24 pt-10 sm:px-8 lg:pt-14">
@@ -118,7 +114,7 @@ export default function Audit3DView() {
       <div className="mt-10 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="panel h-[min(42rem,75vh)] overflow-hidden">
           {data && !statusText ? (
-            <MapboxThreeScene
+            <BuildingMapScene
               data={data}
               scenario={scenario}
               overlay={overlay}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import type { AuditResultsBundle } from "@/lib/audit-api";
 import { proxyToAudit } from "@/lib/audit-access";
+import { passBackendResponse } from "@/lib/audit-response";
 import { fetchVisualizationEntrances } from "@/lib/osm-entrances";
 import { buildSolarEstimate, buildVisualizationResponse } from "@/lib/solar-estimate";
 import { buildThermalVisualization } from "@/lib/visualization";
@@ -11,11 +12,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ aud
   const response = await proxyToAudit(auditId, "/results", { method: "GET" });
 
   if (!response.ok) {
-    const text = await response.text();
-    return new NextResponse(text, {
-      status: response.status,
-      headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-    });
+    return passBackendResponse(response);
   }
 
   const results = (await response.json()) as AuditResultsBundle;
