@@ -109,11 +109,7 @@ function ReportDocument({ isDemo }: { isDemo: boolean }) {
               ))}
             </ol>
           </nav>
-          <AuditManagerWidget
-            reportMarkdown={markdown}
-            buildingAddress={address}
-            sessionKey={isDemo ? "demo" : (audit.auditId ?? "no-audit-id")}
-          />
+          <AuditManagerWidget reportMarkdown={markdown} buildingAddress={address} />
         </aside>
 
         <div className="panel min-w-0 space-y-14 p-5 sm:p-10 print:space-y-10 print:p-0">
