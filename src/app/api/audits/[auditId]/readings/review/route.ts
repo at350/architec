@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { proxyToBackend } from "@/lib/backend";
+import { proxyToAudit } from "@/lib/audit-access";
 
 export async function POST(request: Request, { params }: { params: Promise<{ auditId: string }> }) {
   const { auditId } = await params;
   const body = await request.text();
-  const response = await proxyToBackend(`/audits/${auditId}/readings/review`, {
+  const response = await proxyToAudit(auditId, "/readings/review", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body,

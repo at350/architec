@@ -467,6 +467,12 @@ img {
   list-style: disc;
 }
 
+.markdown-report ol {
+  margin: 1rem 0;
+  padding-left: 1.6rem;
+  list-style: decimal;
+}
+
 .markdown-report strong {
   color: var(--text-primary);
 }
