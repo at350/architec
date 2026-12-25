@@ -179,7 +179,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
                 <p className="mt-2 text-sm text-muted">
                   Confidence {finding.confidence} of 5
                   {finding.evidence_months.length > 0 &&
-                    `. Seen in ${finding.evidence_months.map((month) => formatMonth(month, true)).join(" and ")}`}
+                    `. Seen in ${[...new Set(finding.evidence_months)].map((month) => formatMonth(month, true)).join(" and ")}`}
                 </p>
               </li>
             ))}
