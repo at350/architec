@@ -53,6 +53,8 @@ next-env.d.ts
 /weather_recordings/
 /backend/data/*.csv
 /backend/data/*.json
-# peer benchmark data that the backend needs at startup
+# reference data that the backend needs
 !/backend/data/cbecs_2018_public_use_peers.csv
 !/backend/data/cbecs_clusters.json
+!/backend/data/climate_normals_1991_2020.csv
+!/backend/data/iecc_climate_zones.csv

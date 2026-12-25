@@ -71,13 +71,13 @@ def build_annual_months(
         therms = _estimate_fuel(
             [(row.month, row.therms * THERMS_TO_KBTU) for row in annual], weather_by_month, missing, excluded_months
         )
-        weighted_energy = sum(_cost_weight(row.kwh, row.therms) for row in annual)
+        weighted_energy = sum(cost_weight(row.kwh, row.therms) for row in annual)
         rate = sum(row.cost for row in annual) / weighted_energy if weighted_energy > 0 else 0.0
         for month in missing:
             month_kwh = kwh[month] / KWH_TO_KBTU
             month_therms = therms[month] / THERMS_TO_KBTU
             annual.append(
-                AnnualMonth(month, month_kwh, month_therms, _cost_weight(month_kwh, month_therms) * rate, estimated=True)
+                AnnualMonth(month, month_kwh, month_therms, cost_weight(month_kwh, month_therms) * rate, estimated=True)
             )
     return sorted(annual, key=lambda row: row.month)
 
@@ -106,5 +106,5 @@ def _predict(fit: PrismFit, feature: WeatherMonthFeature) -> float:
     )
 
 
-def _cost_weight(kwh: float, therms: float) -> float:
+def cost_weight(kwh: float, therms: float) -> float:
     return kwh * KWH_TO_KBTU * ELECTRIC_COST_WEIGHT + therms * THERMS_TO_KBTU
