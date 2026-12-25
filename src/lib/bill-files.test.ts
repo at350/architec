@@ -28,6 +28,7 @@ test("names the files that it does not add", () => {
 
 test("uses the file name when the system gives no type", () => {
   assert.equal(addBillFiles([], [makeFile("BILL.PDF", "")], 24).files.length, 1);
+  assert.equal(addBillFiles([], [makeFile("IMG_0001.HEIC", "")], 24).files.length, 1);
   assert.equal(addBillFiles([], [makeFile("bill", "")], 24).files.length, 0);
 });
 
