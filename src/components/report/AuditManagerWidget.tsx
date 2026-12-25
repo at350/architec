@@ -11,8 +11,6 @@ import {
 type Props = {
   reportMarkdown: string;
   buildingAddress?: string;
-  /** Changes when audit identity changes; included in Convai remount key. */
-  sessionKey?: string;
 };
 
 /** When `true`, sends `override-prompt` (requires System prompt overrides in ElevenLabs Security). Default uses `dynamic-variables` only. */
@@ -20,23 +18,8 @@ function useOverridePromptFromEnv(): boolean {
   return process.env.NEXT_PUBLIC_ELEVENLABS_USE_OVERRIDE_PROMPT === "true";
 }
 
-const PLACEMENT_OPTIONS = [
-  "top-left",
-  "top",
-  "top-right",
-  "bottom-left",
-  "bottom",
-  "bottom-right",
-] as const;
-
-function widgetPlacementFromEnv(): (typeof PLACEMENT_OPTIONS)[number] {
-  const raw = process.env.NEXT_PUBLIC_ELEVENLABS_WIDGET_PLACEMENT?.trim() ?? "bottom-left";
-  return (PLACEMENT_OPTIONS as readonly string[]).includes(raw) ? (raw as (typeof PLACEMENT_OPTIONS)[number]) : "bottom-left";
-}
-
-export function AuditManagerWidget({ reportMarkdown, buildingAddress, sessionKey = "default" }: Props) {
+export function AuditManagerWidget({ reportMarkdown, buildingAddress }: Props) {
   const agentId = process.env.NEXT_PUBLIC_ELEVENLABS_AGENT_ID?.trim();
-  const widgetPlacement = useMemo(() => widgetPlacementFromEnv(), []);
   const usePromptOverride = useOverridePromptFromEnv();
   const [embedLoaded, setEmbedLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);

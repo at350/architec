@@ -5,6 +5,7 @@ from backend.app.analytics.annual import build_annual_months, missing_calendar_m
 from backend.app.analytics.financials import build_financial_projection
 from backend.app.analytics.peer import PeerClusterService
 from backend.app.config import DATA_DIR
+from backend.app.ai_budget import AIBudgetReached
 from backend.app.pipeline import UNEXPECTED_FAILURE, AuditPipeline
 from backend.app.schemas import ECMRecommendation, OCRReading
 from backend.app.services.reasoning import ReasoningService, _apply_savings_cap, _limit_total_savings, _round_savings
@@ -132,14 +133,20 @@ class AuditPipelineTests(unittest.TestCase):
         repository.save_normalized_readings.assert_not_called()
         self.assertEqual(repository.update_status.call_args.kwargs["status"], "failed")
 
-    def failure_text(self, ocr: MagicMock) -> str:
+    def failure_text(self, ocr: MagicMock, error: type[Exception] = RuntimeError) -> str:
         repository = MagicMock()
         repository.get_building.return_value = make_building()
         repository.list_documents.return_value = [MagicMock(mime_type="image/png", filename="bill.png")]
+        repository.storage_service.restore_file.side_effect = lambda document: document
         pipeline = AuditPipeline(repository, ocr, MagicMock(), MagicMock(), MagicMock())
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(error):
             pipeline.run("audit-1")
         return repository.update_status.call_args.kwargs["error"]
+
+    def test_visitor_sees_that_the_ai_limit_is_reached(self):
+        ocr = MagicMock()
+        ocr.extract.side_effect = AIBudgetReached()
+        self.assertIn("AI limit for this month", self.failure_text(ocr, AIBudgetReached))
 
     def test_visitor_does_not_see_server_details(self):
         ocr = MagicMock()

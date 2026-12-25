@@ -8,6 +8,7 @@ from backend.app.ai_budget import AIBudget, AIBudgetReached
 from backend.app.db import PostgresDatabase, connect, init_db
 from backend.app.repository import AuditRepository
 from backend.app.storage import DocumentStorageService
+from backend.app.usage import DailyLimitReached, VisitorUsage
 from backend.tests.factories import make_building, make_readings, make_weather
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
@@ -81,6 +82,12 @@ class SqliteDatabaseTest(DatabaseTestCase):
         self.assertEqual([type(error) for error in errors], [AIBudgetReached] * 3)
         self.assertEqual(budget.spent_this_month(), 5)
 
+    def test_audits_at_the_same_time_keep_the_daily_limit(self) -> None:
+        usage = VisitorUsage(self.conn)
+        errors = self.run_in_threads([lambda: usage.record("audit_start", "8.8.8.8", 3)] * 8)
+        self.assertEqual([type(error) for error in errors], [DailyLimitReached] * 5)
+        self.assertEqual(usage.count("audit_start", "8.8.8.8"), 3)
+
     def test_lists_are_replaced_and_keep_their_order(self) -> None:
         audit_id, _, _ = self.repository.create_audit(make_building())
         weather = make_weather()
@@ -115,6 +122,26 @@ class SqliteDatabaseTest(DatabaseTestCase):
             self.repository.update_status(audit_id, status="running", stage="ocr", progress=1)
 
         self.assertEqual(self.run_in_threads([update]), [])
+
+
+class IndexTest(DatabaseTestCase):
+    def test_no_request_reads_the_rows_of_all_audits(self) -> None:
+        tables = [
+            row["name"]
+            for row in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+            if any(column["name"] == "audit_id" for column in self.conn.execute(f"PRAGMA table_info({row['name']})"))
+        ]
+        self.assertGreater(len(tables), 5)
+        queries = [f"SELECT * FROM {table} WHERE audit_id = 'a'" for table in tables]
+        queries += [
+            "SELECT COUNT(*) FROM visitor_event WHERE kind = 'k' AND visitor = 'v' AND created_at > '2026'",
+            "DELETE FROM visitor_event WHERE created_at <= '2026'",
+            "SELECT SUM(cost_usd) FROM api_usage WHERE created_at >= '2026'",
+        ]
+        for query in queries:
+            with self.subTest(query=query):
+                plan = self.conn.execute(f"EXPLAIN QUERY PLAN {query}").fetchone()["detail"]
+                self.assertTrue(plan.startswith("SEARCH"), plan)
 
 
 @unittest.skipUnless(TEST_DATABASE_URL, "TEST_DATABASE_URL is not set")
