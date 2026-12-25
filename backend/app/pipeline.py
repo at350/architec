@@ -42,6 +42,11 @@ logger = logging.getLogger(__name__)
 UNEXPECTED_FAILURE = "The audit stopped because of an unexpected problem. Try again in a few minutes."
 
 
+# In the CBECS 2018 survey, 98% of the commercial buildings are between these values, in kBtu/ft².
+LOWEST_USUAL_EUI = 4.0
+HIGHEST_USUAL_EUI = 460.0
+
+
 class AuditInputError(RuntimeError):
     """The audit cannot use what the visitor sent. The visitor sees this text."""
 
@@ -98,6 +103,7 @@ class AuditPipeline:
             anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
             annual = build_annual_months(normalized, weather, anomaly_months)
+            self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
             peer = self.peer_service.assign(building, self._compute_site_eui(annual, building), self.weather_service.derive_climate_zone(building))
             analysis = self._build_analysis(building, normalized, annual, weather, prism, anomalies, peer, anomaly_months)
             self.repository.save_peer_assignment(audit_id, peer)
@@ -179,6 +185,11 @@ class AuditPipeline:
 
     def _normalize_readings(self, readings: list[OCRReading], warnings: list[str]) -> list[NormalizedUtilityReading]:
         by_month: dict[str, list[NormalizedUtilityReading]] = {}
+        without_energy = [reading.month for reading in readings if reading.kwh <= 0 and reading.therms <= 0]
+        readings = [reading for reading in readings if reading.kwh > 0 or reading.therms > 0]
+        empty_months = sorted(set(without_energy) - {reading.month for reading in readings})
+        if empty_months and readings:
+            warnings.append(f"The bills for {', '.join(empty_months)} show no energy use. The results do not include them.")
         for reading in readings:
             by_month.setdefault(reading.month, []).append(
                 NormalizedUtilityReading(
@@ -236,6 +247,15 @@ class AuditPipeline:
         ):
             if months and len(months) < len(readings):
                 warnings.append(f"The bills show no {fuel} use for {', '.join(months)}. Make sure that no bill is missing.")
+
+    def _add_energy_intensity_warning(self, site_eui: float, warnings: list[str]) -> None:
+        if LOWEST_USUAL_EUI <= site_eui <= HIGHEST_USUAL_EUI:
+            return
+        level = "very low" if site_eui < LOWEST_USUAL_EUI else "very high"
+        warnings.append(
+            f"The energy use of {site_eui:,.1f} kBtu/ft² is {level}. Make sure that the floor area is correct, "
+            "and that the bills are for the full building and for this building only."
+        )
 
     def _compute_site_eui(self, annual: list[AnnualMonth], building: BuildingProfile) -> float:
         total_energy = sum((reading.kwh * KWH_TO_KBTU) + (reading.therms * THERMS_TO_KBTU) for reading in annual)
