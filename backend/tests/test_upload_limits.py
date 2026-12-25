@@ -97,6 +97,9 @@ class UploadLimitTest(unittest.TestCase):
                 self.assertEqual(pool.submit(self.client.get, "/health").result(timeout=5).status_code, 200)
                 # Two parallel uploads could pass the file limit together.
                 self.assertEqual(pool.submit(self.upload, PDF, PDF).result(timeout=5).status_code, 409)
+                audit_url = self.url.removesuffix("/files")
+                deletion = pool.submit(self.client.delete, audit_url, headers=self.headers)
+                self.assertEqual(deletion.result(timeout=5).status_code, 409)
             finally:
                 finish.set()
             self.assertEqual(first.result(timeout=5).status_code, 200)
