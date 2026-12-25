@@ -31,7 +31,6 @@ from .analytics.source_energy import source_kbtu
 from .repository import AuditRepository
 from .schemas import (
     AnalysisResults,
-    AuditResultsResponse,
     BuildingProfile,
     ChangepointSignal,
     MonthlyBreakdown,

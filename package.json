@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test \"src/**/*.test.ts\"",
+    "backend:lint": "./.venv/bin/ruff check backend",
     "test:browser": "playwright test",
     "backend:test": "./.venv/bin/python -m unittest discover -s backend/tests -t ."
   },
