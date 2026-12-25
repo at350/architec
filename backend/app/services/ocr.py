@@ -6,18 +6,21 @@ import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib import error, request
 import zlib
 
+from ..ai_budget import AIBudget, AIBudgetReached
 from ..config import settings
 from ..schemas import OCRDocumentResult, OCRReading, UploadedDocument
+from .gemini_client import generate_content, generation_config, response_text
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
+from .ai_readings import parse_ai_readings
 
 
 class OCRService:
-    def __init__(self, gemini_api_key: str, model: str) -> None:
+    def __init__(self, gemini_api_key: str, model: str, budget: AIBudget | None = None) -> None:
         self.gemini_api_key = gemini_api_key
+        self.budget = budget
         self.model = model
 
     def extract(self, document: UploadedDocument) -> OCRDocumentResult:
@@ -34,6 +37,9 @@ class OCRService:
         if self.gemini_api_key:
             try:
                 return self._extract_with_gemini(document)
+            except AIBudgetReached:
+                # Without this bill the results are wrong, so the audit must stop and give the reason.
+                raise
             except Exception as exc:
                 fallback = self._fallback_extract(document)
                 fallback.notes.append(f"Gemini OCR failed: {exc}")
@@ -63,7 +69,10 @@ class OCRService:
                                 "text": (
                                     "You are an OCR extractor for commercial utility bills. "
                                     "Return strict JSON with keys document_confidence, notes, readings. "
-                                    "Each reading must contain month, kwh, therms, peak_kw, cost, confidence, source_pages, extraction_notes. "
+                                    "Each reading must contain month, kwh, therms, fuel_oil_gallons, propane_gallons, steam_thousand_pounds, peak_kw, cost, electric_cost, gas_cost, confidence, source_pages, extraction_notes. "
+                                    "Use therms only for natural gas, and use null for each fuel that is not on the bill. "
+                                    "For a fuel oil or propane delivery, use the month of the delivery. "
+                                    "Use null for electric_cost and gas_cost if the bill does not show them separately. "
                                     "Give the billing month as YYYY-MM. Use the month that contains the middle day of the billing period."
                                 )
                             },
@@ -76,7 +85,7 @@ class OCRService:
                         ]
                     }
                 ],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+                "generationConfig": generation_config(json_answer=True),
             }
             log_gemini_event(
                 operation,
@@ -89,22 +98,12 @@ class OCRService:
                 generation_config=payload["generationConfig"],
                 system_prompt_preview=payload["contents"][0]["parts"][0]["text"][:400],
             )
-            req = request.Request(
-                url=f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.gemini_api_key}",
-                method="POST",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+            parsed = generate_content(
+                api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload, budget=self.budget
             )
-            try:
-                with request.urlopen(req, timeout=90) as response:
-                    parsed = json.loads(response.read().decode("utf-8"))
-            except error.HTTPError as exc:
-                body = exc.read().decode("utf-8", errors="replace")
-                log_gemini_event(operation, "http_error", model=self.model, status=exc.code, body_preview=body[:1200])
-                raise RuntimeError(body) from exc
 
             usage = parsed.get("usageMetadata")
-            content = parsed["candidates"][0]["content"]["parts"][0]["text"]
+            content = response_text(parsed)
             log_gemini_event(
                 operation,
                 "response_raw",
@@ -127,36 +126,22 @@ class OCRService:
                 },
                 response_text=content,
             )
-        result = json.loads(content)
-        readings = [
-            OCRReading(
-                month=reading["month"],
-                kwh=float(reading.get("kwh") or 0),
-                therms=float(reading.get("therms") or 0),
-                peak_kw=float(reading["peak_kw"]) if reading.get("peak_kw") is not None else None,
-                cost=float(reading.get("cost") or 0),
-                confidence=float(reading.get("confidence") or result.get("document_confidence") or 0.75),
-                source_document_id=document.document_id,
-                source_pages=[int(page) for page in reading.get("source_pages", [])],
-                extraction_notes=reading.get("extraction_notes", []),
-            )
-            for reading in result.get("readings", [])
-        ]
+        readings, notes, confidence = parse_ai_readings(json.loads(content), document.document_id)
         log_gemini_event(
             "ocr.extract",
             "response_parsed",
             model=self.model,
             document_id=document.document_id,
             readings_count=len(readings),
-            document_confidence=result.get("document_confidence"),
-            notes=result.get("notes"),
+            document_confidence=confidence,
+            notes=notes,
         )
         return OCRDocumentResult(
             document_id=document.document_id,
             filename=document.filename,
-            overall_confidence=float(result.get("document_confidence", 0.75)),
+            overall_confidence=confidence,
             readings=readings,
-            notes=result.get("notes", []),
+            notes=notes,
             provider="gemini",
         )
 
@@ -264,6 +249,8 @@ def _build_structured_pdf_reading(
             therms=_parse_number(nw_therms) or 0.0,
             peak_kw=_parse_number(fields.get("Peak Demand (kW)")),
             cost=cost,
+            electric_cost=electric_total or None,
+            gas_cost=gas_total or None,
             confidence=0.99,
             source_document_id=document.document_id,
             source_pages=[1],
@@ -294,6 +281,8 @@ def _build_structured_pdf_reading(
             therms=_parse_number(nw_therms) or 0.0,
             peak_kw=_parse_number(fields.get("Peak Demand (kW)")),
             cost=cost,
+            electric_cost=electric_total or None,
+            gas_cost=gas_total or None,
             confidence=0.99,
             source_document_id=document.document_id,
             source_pages=[1],
@@ -402,15 +391,29 @@ def _parse_inline_currency(strings: list[str], prefix: str) -> float | None:
     return None
 
 
+# A small PDF can expand to many gigabytes. The text of a real bill is much smaller than this.
+MAX_EXPANDED_PDF_BYTES = 20 * 1024 * 1024
+
+
 def _extract_pdf_strings(pdf_bytes: bytes) -> list[str]:
     strings: list[str] = []
+    remaining = MAX_EXPANDED_PDF_BYTES
     for match in re.finditer(br"stream\r?\n(.*?)endstream", pdf_bytes, re.S):
         raw_stream = match.group(1).strip()
         try:
             decoded = base64.a85decode(raw_stream, adobe=True)
-            content = zlib.decompress(decoded).decode("latin1", "replace")
+            decompressor = zlib.decompressobj()
+            expanded = decompressor.decompress(decoded, remaining)
         except Exception:
             continue
+        if not decompressor.eof:
+            if len(expanded) >= remaining:
+                return []
+            continue
+        remaining -= len(expanded)
+        if remaining <= 0:
+            return []
+        content = expanded.decode("latin1", "replace")
         strings.extend(_parse_pdf_literal_strings(content))
     return [value.strip() for value in strings if value.strip()]
 

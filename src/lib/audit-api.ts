@@ -43,6 +43,10 @@ export interface PeerClusterAssignment {
   median_eui: number;
   top_quartile_eui: number;
   source: string;
+  /** Source energy includes the losses at power plants and in the grid. Older audits do not have it. */
+  source_eui?: number | null;
+  source_median_eui?: number | null;
+  source_percentile?: number | null;
 }
 
 export interface DiagnosticHypothesis {

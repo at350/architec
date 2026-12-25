@@ -7,7 +7,7 @@ Architec is a next-generation energy audit platform that transforms hours of man
 Traditional commercial energy audits cost between $15,000 and $50,000 and take months to complete. Architec bypasses this overhead by allowing users to simply describe their building and upload 12 months of utility bills. 
 
 ### Key Features
-- **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.0 Flash.
+- **AI Bill Parsing**: Automatically extracts kWh, therms, peak demand, and costs from PDF and image-based utility bills using Google Gemini 3.8 Flash.
 - **Weather-Aware Normalization**: Separates heating, cooling, and baseload consumption using statistical regression and local weather data.
 - **3D Digital Twin**: An interactive MapLibre and Three.js visualization that layers solar heatmaps and volumetric thermal plumes onto building models to show energy loss and upgrade potential.
 - **AI Analysis Manager**: A conversational voice assistant powered by ElevenLabs that allows owners to explore their audit results and conservation measures through natural dialogue.
@@ -18,7 +18,7 @@ Traditional commercial energy audits cost between $15,000 and $50,000 and take m
 AuditAI was built using a modern, agentic development workflow and high-performance AI services.
 
 ### AI & Reasoning
-- **Google Gemini 3.0**: Acts as the core intelligence layer for high-accuracy bill OCR and for generating expert-level engineering reports (ASHRAE Level II style).
+- **Google Gemini 3.8 Flash**: Acts as the core intelligence layer for high-accuracy bill OCR and for generating expert-level engineering reports (ASHRAE Level II style).
 - **ElevenLabs**: Powers the "AI Analysis Manager" using unbeatable voice quality and low-latency interaction. We used the Conversational AI widget with Dynamic Variables to inject site-specific audit data into the agent's context window.
 - **Claude / Claude Code**: Served as our agentic team-programmer for architecting complex Three.js thermal mapping shaders and orchestrating the multi-stage AI pipeline.
 - **Appifex AI**: Leveraged for rapid UI and backend prototyping directly from natural language prompts, bypassing manual boilerplate setup.
@@ -67,6 +67,13 @@ To change the code, use the steps below. They show each change immediately.
    # Add other keys as needed, such as NOAA_API_TOKEN
    ```
 
+   The backend stops AI calls when their cost in a calendar month reaches $50. Audits then use the calculated report, but they cannot read scanned bills. If you change the model, change the prices also.
+   ```bash
+   AUDITAI_MONTHLY_AI_LIMIT_USD=50
+   AUDITAI_AI_INPUT_USD_PER_MILLION=1.50
+   AUDITAI_AI_OUTPUT_USD_PER_MILLION=7.50
+   ```
+
    The maps need no key. To use a different map provider, or one that you host, set these addresses to MapLibre styles that use the OpenMapTiles data format:
    ```bash
    NEXT_PUBLIC_MAP_STYLE_LIGHT=https://tiles.openfreemap.org/styles/positron
@@ -80,6 +87,22 @@ To change the code, use the steps below. They show each change immediately.
    SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
    ```
    Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor. They keep the bills and tables private. You can run them again on an existing project.
+
+   The backend limits uploads. You can change the limits:
+   ```bash
+   AUDITAI_MAX_FILES_PER_AUDIT=24
+   AUDITAI_MAX_FILE_MB=10
+   ```
+   Each visitor can start 3 audits and make 10 new audits in 24 hours. Use 0 for no limit. These limits do not apply on your own computer.
+   ```bash
+   AUDITAI_DAILY_AUDITS_PER_VISITOR=3
+   AUDITAI_DAILY_NEW_AUDITS_PER_VISITOR=10
+   ```
+   For a public site:
+   - Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. On DigitalOcean App Platform, use `VISITOR_IP_HEADER=do-connecting-ip`.
+   - Do not make the backend public. It trusts the visitor address that the website sends.
+
+   If the website runs separately from the backend, set the same values for both.
 
    The backend keeps audits in a SQLite file, `backend/data/auditai.db`. On a host that deletes local files at each release, use a Postgres database instead. The backend makes its tables in a schema with the name `architec`.
    ```bash
@@ -115,6 +138,8 @@ To change the code, use the steps below. They show each change immediately.
 ### Privacy
 
 An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
+
+To limit misuse, the backend records the IP address of a visitor who makes or starts an audit. It deletes addresses that are older than 24 hours when the next audit starts.
 
 ---
 *Built for WildHacks 2026.*
