@@ -23,6 +23,7 @@ from ..schemas import (
 )
 
 
+SUMMER_MONTHS = {"06", "07", "08", "09"}
 # Measures act on the same energy use, so their savings cannot be added without a limit.
 MAX_TOTAL_SAVINGS_SHARE = 0.30
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -468,7 +469,7 @@ def _deterministic_hypotheses(
                 signals=["prism_heating_slope", "winter_gas_load", "peer_gap"],
             )
         )
-    if analysis.coolingPercent >= 12 or analysis.seasonalVariation >= 1.6:
+    if analysis.coolingPercent >= 12 or _summer_electric_ratio(analysis) >= 1.4:
         hypotheses.append(
             DiagnosticHypothesis(
                 hypothesis_id=str(uuid.uuid4()),
@@ -477,7 +478,7 @@ def _deterministic_hypotheses(
                 confidence=4 if analysis.coolingPercent >= 18 else 3,
                 end_use="cooling",
                 evidence_months=[peak_electric_month] if peak_electric_month else [analysis.peakMonth],
-                signals=["prism_cooling_slope", "seasonal_variation", "peak_kw"],
+                signals=["prism_cooling_slope", "summer_electric_use", "peak_kw"],
             )
         )
     if analysis.loadFactor is not None and analysis.loadFactor < 0.65:
@@ -535,6 +536,18 @@ def _month_with_max(analysis: AnalysisResults, *, key: str) -> str | None:
     if not analysis.monthlyBreakdown:
         return None
     return max(analysis.monthlyBreakdown, key=lambda row: getattr(row, key)).month
+
+
+def _summer_electric_ratio(analysis: AnalysisResults) -> float:
+    """Compare the highest summer electricity month with the average month outside summer.
+
+    The seasonal variation of all energy is not sufficient, because winter gas use also increases it.
+    """
+    summer = [row.electricKbtu for row in analysis.monthlyBreakdown if row.month[5:7] in SUMMER_MONTHS]
+    other = [row.electricKbtu for row in analysis.monthlyBreakdown if row.month[5:7] not in SUMMER_MONTHS]
+    if not summer or not other or sum(other) <= 0:
+        return 1.0
+    return max(summer) / (sum(other) / len(other))
 
 
 def _build_candidate_measures(
@@ -878,8 +891,8 @@ def _cooling_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
         dependencies=["Cooling plant trend review", "Airside sequence verification"],
         score=score,
         rationale=(
-            f"Cooling optimization is based on a {analysis.coolingPercent:.1f}% cooling share, seasonal variation "
-            f"{analysis.seasonalVariation:.2f}x, and strong summer peak behavior."
+            f"Cooling optimization is based on a {analysis.coolingPercent:.1f}% cooling share. The highest summer month uses "
+            f"{_summer_electric_ratio(analysis):.2f} times the electricity of an average month outside summer."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -1104,7 +1117,7 @@ def _build_recommendation_inputs(
     hours_factor = _clamp((70 - building.operatingHours) / 50, 0.0, 1.0)
     occupancy_factor = _clamp((85 - building.occupancy) / 45, 0.0, 1.0)
     load_factor_gap = _clamp((0.65 - (analysis.loadFactor if analysis.loadFactor is not None else 0.65)) / 0.25, 0.0, 1.0)
-    summer_spikiness = _clamp((analysis.seasonalVariation - 1.15) / 1.5, 0.0, 1.0)
+    summer_spikiness = _clamp((_summer_electric_ratio(analysis) - 1.15) / 1.5, 0.0, 1.0)
     lighting_factor = {"led": 0.15, "mixed": 0.55, "fluorescent": 0.95}.get(building.lightingType, 0.45)
     implementation_scale = _clamp(0.85 + (building.squareFeet / 500000) + (building.floors * 0.025), 0.85, 2.0)
     annual_peak_kw = analysis.totalElectricity / max(8760 * max(analysis.loadFactor or 0.6, 0.1), 1)
