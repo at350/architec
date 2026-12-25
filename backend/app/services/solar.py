@@ -1,71 +1,20 @@
-import io
 import math
-import urllib.parse
-import requests
-import tifffile
-from typing import List, Dict, Any, Optional
+from typing import Any
 
-from ..schemas import SceneSolar, SolarSegmentStat, VisualizationGrid
-from ..config import settings
+from ..schemas import SceneSolar, VisualizationGrid
 
 
 SOLAR_GRID_RADIUS = 175.0
 SOLAR_GRID_SIZE = 350
+# The website uses the same values in src/lib/solar-estimate.ts.
+USABLE_ROOF_SHARE = 0.72
+PANEL_AREA_M2 = 2.1
+PANEL_KW = 0.375
+SYSTEM_EFFICIENCY = 0.82
+USD_PER_KWH = 0.14
 
 
-def get_solar_api_key() -> str:
-    return settings.solar_api_key
-
-
-def fetch_google_json(url: str) -> Dict[str, Any]:
-    response = requests.get(url, headers={"Accept": "application/json"}, timeout=10)
-    response.raise_for_status()
-    return response.json()
-
-
-def fetch_geotiff_grid(url: str, key: str) -> Dict[str, Any]:
-    parsed = urllib.parse.urlparse(url)
-    qs = urllib.parse.parse_qs(parsed.query)
-    qs['key'] = [key]
-    new_query = urllib.parse.urlencode(qs, doseq=True)
-    new_url = urllib.parse.urlunparse(parsed._replace(query=new_query))
-    
-    response = requests.get(new_url, timeout=10)
-    response.raise_for_status()
-    
-    with tifffile.TiffFile(io.BytesIO(response.content)) as tif:
-        image = tif.pages[0]
-        data = image.asarray()
-        
-    width = image.shape[1] if len(image.shape) > 1 else image.shape[0]
-    height = image.shape[0] if len(image.shape) > 1 else 1
-    
-    # If it has bands, shape might be (height, width, bands) or (bands, height, width)
-    # Typically for solar API it's a single band 2D array or (bands, height, width).
-    if len(image.shape) == 3:
-        if image.shape[2] < image.shape[0]:
-            bands = [data[:, :, i].flatten().tolist() for i in range(image.shape[2])]
-        else:
-            bands = [data[i, :, :].flatten().tolist() for i in range(image.shape[0])]
-    else:
-        bands = [data.flatten().tolist()]
-        
-    return {
-        "width": width,
-        "height": height,
-        "bands": bands
-    }
-
-
-def mask_and_round(source: List[float], width: int, height: int, mask: Optional[List[float]] = None) -> VisualizationGrid:
-    if mask is not None:
-        values = [round(val, 4) if mask[i] > 0 and math.isfinite(val) else 0.0 for i, val in enumerate(source)]
-    else:
-        values = [round(val, 4) if math.isfinite(val) else 0.0 for val in source]
-    return VisualizationGrid(width=width, height=height, values=values)
-
-
-def build_fallback_solar(building: Any) -> SceneSolar:
+def build_solar_estimate(building: Any) -> SceneSolar:
     floors = getattr(building, "floors", 1) or 1
     square_feet = getattr(building, "squareFeet", 1000)
     lat = getattr(building, "lat", 0.0)
@@ -99,19 +48,24 @@ def build_fallback_solar(building: Any) -> SceneSolar:
             "values": m_vals
         })
         
+    array_area = roof_area * USABLE_ROOF_SHARE
+    panels = round(array_area / PANEL_AREA_M2)
+    sunshine_hours = 1180 * lat_bias
+    annual_kwh = round(panels * PANEL_KW * sunshine_hours * SYSTEM_EFFICIENCY)
+
     return SceneSolar(
-        source="modeled_fallback",
+        source="estimate",
         imageryDate=None,
         imageryProcessedDate=None,
         roofStats={
             "areaMeters2": round(roof_area, 2),
             "groundAreaMeters2": round(roof_area * 0.78, 2),
             "sunshineQuantiles": [420, 560, 680, 780, 900, 1020, 1120, 1210, 1310, 1410, 1500],
-            "maxArrayPanelsCount": round(roof_area / 2.1),
-            "maxArrayAreaMeters2": round(roof_area * 0.72, 2),
-            "maxSunshineHoursPerYear": round(1180 * lat_bias, 2),
-            "estimatedAnnualKwh": round(roof_area * 22),
-            "estimatedAnnualSavingsUsd": round(roof_area * 3.4),
+            "maxArrayPanelsCount": panels,
+            "maxArrayAreaMeters2": round(array_area, 2),
+            "maxSunshineHoursPerYear": round(sunshine_hours, 2),
+            "estimatedAnnualKwh": annual_kwh,
+            "estimatedAnnualSavingsUsd": round(annual_kwh * USD_PER_KWH),
         },
         roofSegmentStats=[],
         annualFluxGrid=annual_flux_grid,
@@ -124,99 +78,4 @@ def build_fallback_solar(building: Any) -> SceneSolar:
 class SolarOverlayBuilder:
     @staticmethod
     def build(building: Any) -> SceneSolar:
-        key = get_solar_api_key()
-        if not key:
-            return build_fallback_solar(building)
-            
-        lat = getattr(building, "lat", 0.0)
-        lng = getattr(building, "lng", 0.0)
-        
-        base_params = urllib.parse.urlencode({
-            "key": key,
-            "location.latitude": lat,
-            "location.longitude": lng,
-            "requiredQuality": "HIGH"
-        })
-        
-        try:
-            insights = fetch_google_json(f"https://solar.googleapis.com/v1/buildingInsights:findClosest?{base_params}")
-            
-            layer_params = urllib.parse.urlencode({
-                "key": key,
-                "location.latitude": lat,
-                "location.longitude": lng,
-                "radiusMeters": str(SOLAR_GRID_RADIUS),
-                "view": "FULL_LAYERS",
-                "requiredQuality": "HIGH",
-                "exactQualityRequired": "true",
-                "pixelSizeMeters": "1.0"
-            })
-            
-            layers = fetch_google_json(f"https://solar.googleapis.com/v1/dataLayers:get?{layer_params}")
-            
-            annual_url = layers.get("annualFluxUrl")
-            monthly_url = layers.get("monthlyFluxUrl")
-            mask_url = layers.get("maskUrl")
-            
-            if not annual_url or not monthly_url or not mask_url:
-                return build_fallback_solar(building)
-                
-            annual = fetch_geotiff_grid(annual_url, key)
-            monthly = fetch_geotiff_grid(monthly_url, key)
-            mask = fetch_geotiff_grid(mask_url, key)
-            
-            mask_band = mask["bands"][0]
-            annual_flux_grid = mask_and_round(annual["bands"][0], annual["width"], annual["height"], mask_band)
-            roof_mask_grid = mask_and_round(mask_band, mask["width"], mask["height"], None)
-            
-            monthly_flux_grids = []
-            for i, band in enumerate(monthly["bands"][:12]):
-                mg = mask_and_round(band, monthly["width"], monthly["height"], mask_band)
-                monthly_flux_grids.append({
-                    "month": i + 1,
-                    "width": mg.width,
-                    "height": mg.height,
-                    "values": mg.values
-                })
-                
-            solar_potential = insights.get("solarPotential", {})
-            whole_roof = solar_potential.get("wholeRoofStats", {})
-            max_sunshine_hours = solar_potential.get("maxSunshineHoursPerYear", 0)
-            max_panels = solar_potential.get("maxArrayPanelsCount", 0)
-            
-            est_annual_kwh = round(max_panels * 375 * (max_sunshine_hours / 1000) * 0.82)
-            est_annual_savings = round(est_annual_kwh * 0.14)
-            
-            segment_stats = []
-            for seg in solar_potential.get("roofSegmentStats", []):
-                stats = seg.get("stats", {})
-                segment_stats.append(SolarSegmentStat(
-                    pitchDegrees=round(seg.get("pitchDegrees", 0), 3),
-                    azimuthDegrees=round(seg.get("azimuthDegrees", 0), 3),
-                    areaMeters2=round(stats.get("areaMeters2", 0), 2),
-                    sunshineQuantiles=stats.get("sunshineQuantiles", [])
-                ))
-                
-            return SceneSolar(
-                source="google_solar",
-                imageryDate=layers.get("imageryDate") or insights.get("imageryDate"),
-                imageryProcessedDate=layers.get("imageryProcessedDate"),
-                roofStats={
-                    "areaMeters2": round(whole_roof.get("areaMeters2", 0), 2),
-                    "groundAreaMeters2": round(whole_roof.get("groundAreaMeters2", 0), 2),
-                    "sunshineQuantiles": whole_roof.get("sunshineQuantiles", []),
-                    "maxArrayPanelsCount": max_panels,
-                    "maxArrayAreaMeters2": round(solar_potential.get("maxArrayAreaMeters2", 0), 2),
-                    "maxSunshineHoursPerYear": round(max_sunshine_hours, 2),
-                    "estimatedAnnualKwh": est_annual_kwh,
-                    "estimatedAnnualSavingsUsd": est_annual_savings
-                },
-                roofSegmentStats=segment_stats,
-                annualFluxGrid=annual_flux_grid,
-                monthlyFluxGrids=monthly_flux_grids,
-                roofMaskGrid=roof_mask_grid,
-                gridRadiusMeters=SOLAR_GRID_RADIUS
-            )
-            
-        except Exception:
-            return build_fallback_solar(building)
+        return build_solar_estimate(building)
