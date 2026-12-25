@@ -89,3 +89,22 @@ test("the total follows the selected upgrades", async ({ page }) => {
   }
   await expect(total).toHaveText("Select one upgrade or more to see the total.");
 });
+
+for (const path of ["/", "/audit", "/results?demo=1", "/report?demo=1", "/no-such-page"]) {
+  test(`${path} refuses a script that an attacker adds`, async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL });
+    await page.route(/^https:\/\//, (route) => route.abort());
+    // The attacker can put text into the HTML, but does not know the nonce.
+    await page.route(path, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace("</body>", "<script>window.attacked = true</script></body>");
+      expect(body).toContain("window.attacked");
+      await route.fulfill({ response, body });
+    });
+    const refused = page.waitForEvent("console", (message) => message.text().includes("Content Security Policy"));
+    await page.goto(path);
+    await refused;
+    expect(await page.evaluate(() => "attacked" in window)).toBe(false);
+    await page.close();
+  });
+}
