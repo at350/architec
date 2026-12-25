@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test \"src/**/*.test.ts\"",
+    "test:browser": "playwright test",
     "backend:test": "./.venv/bin/python -m unittest discover -s backend/tests -t ."
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "three-mesh-bvh": "^0.9.9"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^20",
