@@ -4,12 +4,12 @@ import hashlib
 import hmac
 import json
 import secrets
-import sqlite3
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .db import SqliteDatabase
 from .schemas import (
     AnalysisResults,
     AuditReportArtifact,
@@ -38,7 +38,7 @@ def hash_access_token(token: str) -> str:
 
 
 class AuditRepository:
-    def __init__(self, conn: sqlite3.Connection, upload_dir: Path, storage_service: DocumentStorageService) -> None:
+    def __init__(self, conn: SqliteDatabase, upload_dir: Path, storage_service: DocumentStorageService) -> None:
         self.conn = conn
         self.upload_dir = upload_dir
         self.upload_dir.mkdir(parents=True, exist_ok=True)
