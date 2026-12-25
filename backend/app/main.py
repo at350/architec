@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Lock
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .ai_budget import AIBudget
@@ -18,7 +19,7 @@ from .db import connect, init_db
 from .limits import MEGABYTE, BodyLimitMiddleware, detect_file_type
 from .pipeline import AuditPipeline
 from .queue import AuditJobQueue
-from .repository import AuditRepository
+from .repository import AuditNotFound, AuditRepository, ResultsNotReady
 from .schemas import CreateAuditRequest, CreateAuditResponse, ReviewReadingsRequest
 from .services.ocr import OCRService
 from .services.reasoning import ReasoningService
@@ -95,6 +96,16 @@ def require_audit_access(
         )
 
 
+@app.exception_handler(AuditNotFound)
+def audit_not_found(_: Request, __: AuditNotFound) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "This audit does not exist."})
+
+
+@app.exception_handler(ResultsNotReady)
+def results_not_ready(_: Request, __: ResultsNotReady) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "This audit has no results yet."})
+
+
 def get_visitor(request: Request) -> str | None:
     # Only the website can reach the backend, so this header comes from the website and not from the visitor.
     address = request.headers.get("X-Visitor-Address") or (request.client.host if request.client else None)
@@ -166,10 +177,7 @@ def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> dict[str
 
 
 def save_uploads(audit_id: str, files: list[UploadFile]) -> dict[str, object]:
-    try:
-        repository.get_building(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    repository.get_building(audit_id)
     if len(repository.list_documents(audit_id)) + len(files) > settings.max_files_per_audit:
         raise HTTPException(
             status_code=413, detail=f"An audit can have a maximum of {settings.max_files_per_audit} files."
@@ -203,10 +211,7 @@ def save_uploads(audit_id: str, files: list[UploadFile]) -> dict[str, object]:
 
 @audit_router.post("/run")
 def run_audit(audit_id: str, visitor: str | None = Depends(get_visitor)) -> dict[str, object]:
-    try:
-        repository.get_building(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    repository.get_building(audit_id)
 
     def prepare() -> None:
         count_audit_start(visitor)
@@ -219,18 +224,12 @@ def run_audit(audit_id: str, visitor: str | None = Depends(get_visitor)) -> dict
 
 @audit_router.get("/status")
 def audit_status(audit_id: str):
-    try:
-        return repository.get_status(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return repository.get_status(audit_id)
 
 
 @audit_router.get("/results")
 def audit_results(audit_id: str):
-    try:
-        return repository.get_results(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return repository.get_results(audit_id)
 
 
 @audit_router.delete("", status_code=204)
@@ -249,10 +248,7 @@ def delete_audit(audit_id: str) -> None:
 
 @audit_router.post("/readings/review")
 def review_readings(audit_id: str, payload: ReviewReadingsRequest, visitor: str | None = Depends(get_visitor)):
-    try:
-        repository.get_building(audit_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    repository.get_building(audit_id)
 
     def prepare() -> None:
         count_audit_start(visitor)
