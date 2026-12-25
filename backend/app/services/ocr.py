@@ -69,7 +69,8 @@ class OCRService:
                                 "text": (
                                     "You are an OCR extractor for commercial utility bills. "
                                     "Return strict JSON with keys document_confidence, notes, readings. "
-                                    "Each reading must contain month, kwh, therms, peak_kw, cost, confidence, source_pages, extraction_notes. "
+                                    "Each reading must contain month, kwh, therms, peak_kw, cost, electric_cost, gas_cost, confidence, source_pages, extraction_notes. "
+                                    "Use null for electric_cost and gas_cost if the bill does not show them separately. "
                                     "Give the billing month as YYYY-MM. Use the month that contains the middle day of the billing period."
                                 )
                             },
@@ -246,6 +247,8 @@ def _build_structured_pdf_reading(
             therms=_parse_number(nw_therms) or 0.0,
             peak_kw=_parse_number(fields.get("Peak Demand (kW)")),
             cost=cost,
+            electric_cost=electric_total or None,
+            gas_cost=gas_total or None,
             confidence=0.99,
             source_document_id=document.document_id,
             source_pages=[1],
@@ -276,6 +279,8 @@ def _build_structured_pdf_reading(
             therms=_parse_number(nw_therms) or 0.0,
             peak_kw=_parse_number(fields.get("Peak Demand (kW)")),
             cost=cost,
+            electric_cost=electric_total or None,
+            gas_cost=gas_total or None,
             confidence=0.99,
             source_document_id=document.document_id,
             source_pages=[1],

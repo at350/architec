@@ -1090,7 +1090,7 @@ def _build_recommendation_inputs(
 ) -> RecommendationModelInputs:
     electric_kbtu = analysis.totalElectricity * KWH_TO_KBTU
     gas_kbtu = analysis.totalGas * THERMS_TO_KBTU
-    electric_weight = electric_kbtu * 4.0 if electric_kbtu > 0 else 0.0
+    electric_weight = electric_kbtu * analysis.electricGasPriceRatio if electric_kbtu > 0 else 0.0
     gas_weight = gas_kbtu if gas_kbtu > 0 else 0.0
     total_weight = electric_weight + gas_weight
     annual_electric_cost = analysis.totalCost * (electric_weight / total_weight) if total_weight > 0 else analysis.totalCost
