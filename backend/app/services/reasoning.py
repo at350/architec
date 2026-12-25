@@ -580,6 +580,8 @@ def _build_candidate_measures(
                 target_end_uses=candidate.target_end_uses,
             )
         )
+    # A measure that saves nothing, such as lighting in a building with only gas bills, is not a recommendation.
+    boosted = [candidate for candidate in boosted if candidate.estimated_savings_usd > 0]
     return sorted(boosted, key=lambda candidate: (-candidate.score, -candidate.estimated_savings_usd, candidate.title))
 
 
