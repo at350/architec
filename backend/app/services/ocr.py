@@ -393,15 +393,29 @@ def _parse_inline_currency(strings: list[str], prefix: str) -> float | None:
     return None
 
 
+# A small PDF can expand to many gigabytes. The text of a real bill is much smaller than this.
+MAX_EXPANDED_PDF_BYTES = 20 * 1024 * 1024
+
+
 def _extract_pdf_strings(pdf_bytes: bytes) -> list[str]:
     strings: list[str] = []
+    remaining = MAX_EXPANDED_PDF_BYTES
     for match in re.finditer(br"stream\r?\n(.*?)endstream", pdf_bytes, re.S):
         raw_stream = match.group(1).strip()
         try:
             decoded = base64.a85decode(raw_stream, adobe=True)
-            content = zlib.decompress(decoded).decode("latin1", "replace")
+            decompressor = zlib.decompressobj()
+            expanded = decompressor.decompress(decoded, remaining)
         except Exception:
             continue
+        if not decompressor.eof:
+            if len(expanded) >= remaining:
+                return []
+            continue
+        remaining -= len(expanded)
+        if remaining <= 0:
+            return []
+        content = expanded.decode("latin1", "replace")
         strings.extend(_parse_pdf_literal_strings(content))
     return [value.strip() for value in strings if value.strip()]
 
