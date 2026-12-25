@@ -162,7 +162,7 @@ function ReportDocument({ isDemo }: { isDemo: boolean }) {
               Upgrades
             </h2>
             {upgrades.length > 0 ? (
-              <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-labelledby="upgrades-title">
+              <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Table of upgrades">
                 <table className="tabular w-full min-w-[44rem] text-left print:min-w-0 print:text-sm">
                   <thead>
                     <tr className="border-b border-ink align-bottom text-sm">
