@@ -115,6 +115,10 @@ class AuditPipeline:
             recommendations, financials = self.reasoning_service.recommend(building, analysis, peer, hypotheses, anomalies)
             self.repository.save_recommendations(audit_id, recommendations)
             self.repository.save_financials(audit_id, financials)
+            # Show one savings total everywhere: the sum of the recommended measures.
+            total_savings = sum(recommendation.estimated_savings_usd for recommendation in recommendations)
+            analysis = analysis.model_copy(update={"annualSavingsOpportunity": round(total_savings, 2)})
+            self.repository.save_analysis(audit_id, analysis)
 
             self.repository.update_status(
                 audit_id,
