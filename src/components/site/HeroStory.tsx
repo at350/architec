@@ -81,7 +81,7 @@ export function HeroStory({ recommendations }: { recommendations: ECMRecommendat
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <ContourBuilding
             focus={focus}
-            className="block h-[25rem] w-full lg:sticky lg:top-0 lg:-mr-8 lg:h-svh lg:w-[calc(100%+2rem)]"
+            className="block h-[25rem] [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)] w-full lg:sticky lg:top-0 lg:-mr-8 lg:h-svh lg:w-[calc(100%+2rem)]"
           />
         </div>
 

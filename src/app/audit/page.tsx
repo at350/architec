@@ -85,7 +85,7 @@ export default function AuditWizard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
   const [analysisError, setAnalysisError] = useState("");
-  const [stepError, setStepError] = useState("");
+  const [showStepError, setShowStepError] = useState(false);
   const skipNextAutocompleteRef = useRef(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
@@ -125,6 +125,7 @@ export default function AuditWizard() {
     skipNextAutocompleteRef.current = true;
     setAddressSearch(feature.full_address);
     setLocationSuggestions([]);
+    setIsSearchingLocation(false);
     setLocationError("");
     setBuildingInfo({
       address: feature.full_address,
@@ -139,14 +140,10 @@ export default function AuditWizard() {
 
     if (skipNextAutocompleteRef.current) {
       skipNextAutocompleteRef.current = false;
-      setIsSearchingLocation(false);
       return;
     }
 
     if (query.length < 3) {
-      setLocationSuggestions([]);
-      setIsSearchingLocation(false);
-      setLocationError("");
       return;
     }
 
@@ -210,7 +207,7 @@ export default function AuditWizard() {
     const firstWrongStep = steps.findIndex((_, step) => checkStep(buildingInfo, step).message !== "");
     if (firstWrongStep !== -1) {
       goToStep(firstWrongStep);
-      setStepError(checkStep(buildingInfo, firstWrongStep).message);
+      setShowStepError(true);
       return;
     }
 
@@ -291,16 +288,20 @@ export default function AuditWizard() {
   };
 
   const goToStep = (step: number) => {
-    setStepError("");
+    setShowStepError(false);
     setActiveStep(step);
     // Moves the keyboard and the screen reader to the new step.
     requestAnimationFrame(() => stepHeadingRef.current?.focus());
   };
 
+  // The message goes away by itself when the visitor corrects the field.
+  const { message: stepMessage, invalidFields } = checkStep(buildingInfo, activeStep);
+  const showInvalid = (field: string) => showStepError && invalidFields.includes(field);
+  const stepError = showStepError ? stepMessage : "";
+
   const continueToNextStep = () => {
-    const { message } = checkStep(buildingInfo, activeStep);
-    if (message) {
-      setStepError(message);
+    if (stepMessage) {
+      setShowStepError(true);
       return;
     }
     goToStep(activeStep + 1);
@@ -329,9 +330,6 @@ export default function AuditWizard() {
       (current === 0 ? addressInputRef.current : options[current - 1])?.focus();
     }
   };
-
-  const showInvalid = (field: string) =>
-    stepError !== "" && checkStep(buildingInfo, activeStep).invalidFields.includes(field);
 
   if (isSubmitting) {
     return (
@@ -404,8 +402,12 @@ export default function AuditWizard() {
                   onChange={(event) => {
                     skipNextAutocompleteRef.current = false;
                     setAddressSearch(event.target.value);
+                    if (event.target.value.trim().length < 3) {
+                      setLocationSuggestions([]);
+                      setIsSearchingLocation(false);
+                    }
                     setLocationError("");
-                    setStepError("");
+                    setShowStepError(false);
                   }}
                   aria-label="Address or name of the building"
                   aria-invalid={showInvalid("address")}
@@ -430,7 +432,7 @@ export default function AuditWizard() {
                       <button
                         type="button"
                         onClick={() => {
-                          setStepError("");
+                          setShowStepError(false);
                           selectLocation(feature);
                           // The list closes, so the keyboard goes back to the field.
                           addressInputRef.current?.focus();
