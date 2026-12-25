@@ -52,13 +52,24 @@ class Settings:
     database_path: Path = DATA_DIR / "auditai.db"
     upload_dir: Path = UPLOAD_DIR
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    # The site makes no more AI calls when their cost in a calendar month reaches this limit.
+    monthly_ai_limit_usd: float = float(os.getenv("AUDITAI_MONTHLY_AI_LIMIT_USD", "50"))
+    # Price of gemini-3.8-flash from 1 January 2027. Before that date, Google charges half.
+    ai_input_usd_per_million: float = float(os.getenv("AUDITAI_AI_INPUT_USD_PER_MILLION", "1.50"))
+    ai_output_usd_per_million: float = float(os.getenv("AUDITAI_AI_OUTPUT_USD_PER_MILLION", "7.50"))
     noaa_api_token: str = os.getenv("NOAA_API_TOKEN", "")
     supabase_url: str = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     supabase_storage_bucket: str = os.getenv("SUPABASE_STORAGE_BUCKET", "audit-documents")
-    ocr_model: str = os.getenv("AUDITAI_OCR_MODEL", "gemini-flash-latest")
-    reasoning_model: str = os.getenv("AUDITAI_REASONING_MODEL", "gemini-pro-latest")
+    # Use exact model names. A "-latest" name can change its model and price without a release.
+    ocr_model: str = os.getenv("AUDITAI_OCR_MODEL", "gemini-3.8-flash")
+    reasoning_model: str = os.getenv("AUDITAI_REASONING_MODEL", "gemini-3.8-flash")
     max_workers: int = int(os.getenv("AUDITAI_MAX_WORKERS", "2"))
+    max_files_per_audit: int = int(os.getenv("AUDITAI_MAX_FILES_PER_AUDIT", "24"))
+    max_file_mb: int = int(os.getenv("AUDITAI_MAX_FILE_MB", "10"))
+    # Limits for each visitor in 24 hours. 0 means no limit.
+    daily_audits_per_visitor: int = int(os.getenv("AUDITAI_DAILY_AUDITS_PER_VISITOR", "3"))
+    daily_new_audits_per_visitor: int = int(os.getenv("AUDITAI_DAILY_NEW_AUDITS_PER_VISITOR", "10"))
     prod: bool = _env_bool("PROD", True)
 
 

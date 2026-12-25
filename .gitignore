@@ -60,3 +60,4 @@ next-env.d.ts
 !/backend/data/cbecs_clusters.json
 !/backend/data/climate_normals_1991_2020.csv
 !/backend/data/iecc_climate_zones.csv
+!/backend/data/grid_regions.csv
