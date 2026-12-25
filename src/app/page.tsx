@@ -40,7 +40,7 @@ const steps = [
     num: "04",
     tag: "report",
     title: "Interactive 3D Report",
-    desc: "Explore a digital twin with high-fidelity solar heatmaps and volumetric thermal plumes showing energy loss and upgrade potential.",
+    desc: "Explore a digital twin with estimated solar heatmaps and volumetric thermal plumes showing energy loss and upgrade potential.",
   },
 ];
 
@@ -79,7 +79,7 @@ const features = [
     num: "06",
     tag: "visualization",
     title: "3D Digital Twin",
-    desc: "Explore your interactive 3D audit with precision solar potential heatmaps and volumetric plumes showing heat loss.",
+    desc: "Explore your interactive 3D audit with estimated solar potential heatmaps and volumetric plumes showing heat loss.",
   },
   {
     num: "07",
