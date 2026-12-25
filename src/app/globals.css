@@ -290,7 +290,7 @@ body {
   font-weight: 600;
 }
 
-.mapboxgl-map {
+.maplibregl-map {
   font-family: var(--font-main);
 }
 
