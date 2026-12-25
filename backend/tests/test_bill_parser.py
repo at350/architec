@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend.app.schemas import UploadedDocument
-from backend.app.services.ocr import OCRService
+from backend.app.services.ocr import OCRService, _parse_billing_month
 
 
 def make_pdf(strings: list[str]) -> bytes:
@@ -56,6 +56,24 @@ class BillParserTests(unittest.TestCase):
             filename="bill_2023.pdf",
         )
         self.assertEqual(result.readings[0].month, "2023-03")
+
+    def test_period_that_is_not_a_calendar_month(self):
+        periods = {
+            "01/05/2025 - 02/03/2025": "2025-01",
+            "12/18/2024 to 01/17/2025": "2025-01",
+            "12/10/2024 to 01/09/2025": "2024-12",
+            "03/31/2025": "2025-03",
+            "13/45/2025 - 01/31/2025": "2025-01",
+            "January": None,
+        }
+        for period, month in periods.items():
+            with self.subTest(period=period):
+                self.assertEqual(_parse_billing_month(period), month)
+
+    def test_bills_in_sequence_get_different_months(self):
+        # Two of these periods end in March, and none ends in February.
+        periods = ["01/02/2025 - 01/30/2025", "01/31/2025 - 03/01/2025", "03/02/2025 - 03/31/2025"]
+        self.assertEqual([_parse_billing_month(period) for period in periods], ["2025-01", "2025-02", "2025-03"])
 
     def test_unknown_document_gives_no_readings(self):
         self.assertEqual(self.extract(["Lunch menu"]).readings, [])

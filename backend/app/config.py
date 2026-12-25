@@ -47,12 +47,13 @@ def _env_bool(name: str, default: bool) -> bool:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "AuditAI Backend"
+    # A Postgres URL. Empty means the SQLite file at database_path.
+    database_url: str = os.getenv("DATABASE_URL", "")
     database_path: Path = DATA_DIR / "auditai.db"
     upload_dir: Path = UPLOAD_DIR
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     noaa_api_token: str = os.getenv("NOAA_API_TOKEN", "")
-    solar_api_key: str = os.getenv("GOOGLE_SOLAR_API_KEY", "")
     supabase_url: str = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     supabase_storage_bucket: str = os.getenv("SUPABASE_STORAGE_BUCKET", "audit-documents")
