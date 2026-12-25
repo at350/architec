@@ -1659,8 +1659,8 @@ function createHoverDetail(
       title: "Roof solar patch",
       detail:
         coverage > 0.08
-          ? `Observed Google Solar flux ${flux.toFixed(1)} kWh/kW/yr equivalent, relative suitability ${(flux / getGridMax(solarGrid.values)).toFixed(2)}.`
-          : `Low-confidence continuation region. Confidence ${(confidence * 100).toFixed(0)}%. Direct Google roof coverage is sparse here.`,
+          ? `Estimated solar value ${flux.toFixed(1)} kWh/kW each year, relative suitability ${(flux / getGridMax(solarGrid.values)).toFixed(2)}.`
+          : `Edge of the estimated roof area. Confidence ${(confidence * 100).toFixed(0)}%.`,
     };
   }
 

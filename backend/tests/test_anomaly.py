@@ -18,9 +18,24 @@ class AnomalyTests(unittest.TestCase):
 
         flagged = [signal.month for signal in detect_anomalies(readings, weather) if signal.flagged]
 
-        # The outlier also moves the fit, so one more month can be flagged.
-        self.assertIn("2025-04", flagged)
-        self.assertLessEqual(len(flagged), 2)
+        self.assertEqual(flagged, ["2025-04"])
+
+    def test_very_large_error_does_not_flag_correct_months(self):
+        weather = make_weather()
+        for index in (0, 6, 11):
+            with self.subTest(month=index + 1):
+                readings = make_readings(weather)
+                readings[index].therms *= 100
+                readings[index].kwh *= 100
+                flagged = [signal.month for signal in detect_anomalies(readings, weather) if signal.flagged]
+                self.assertEqual(flagged, [readings[index].month])
+
+    def test_usual_variation_is_not_flagged(self):
+        weather = make_weather()
+        readings = make_readings(weather)
+        for index, reading in enumerate(readings):
+            reading.kwh *= 1 + 0.03 * (-1) ** index
+        self.assertFalse(any(signal.flagged for signal in detect_anomalies(readings, weather)))
 
     def test_missing_weather_does_not_flag(self):
         signals = detect_anomalies(make_readings(make_weather()), [])

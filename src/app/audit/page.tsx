@@ -12,7 +12,8 @@ import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
-import { messageForError, requestJson, VisitorError } from "@/lib/audit-request";
+import { waitForAudit } from "@/lib/audit-polling";
+import { messageForError, requestJson } from "@/lib/audit-request";
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
@@ -210,6 +211,11 @@ export default function AuditWizard() {
       return;
     }
 
+    if (files.length === 0) {
+      setAnalysisError("Upload one utility bill or more before you run the audit.");
+      return;
+    }
+
     setIsSubmitting(true);
     setAnalysisStage(0);
     setAnalysisError("");
@@ -222,29 +228,17 @@ export default function AuditWizard() {
       });
       setAuditId(auditId);
 
-      if (files.length > 0) {
-        const uploadFormData = new FormData();
-        files.forEach((file) => uploadFormData.append("files", file));
-        setAnalysisStage(1);
-        await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
-      }
+      const uploadFormData = new FormData();
+      files.forEach((file) => uploadFormData.append("files", file));
+      setAnalysisStage(1);
+      await requestJson(`/api/audits/${auditId}/files`, { method: "POST", body: uploadFormData });
 
       await requestJson(`/api/audits/${auditId}/run`, { method: "POST" });
 
-      for (let attempt = 0; attempt < 120; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        const statusData = await requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" });
-
-        setAnalysisStage(stageToIndex[statusData.stage]);
-
-        if (statusData.status === "failed") {
-          throw new VisitorError(statusData.error || "The audit stopped before it was complete.");
-        }
-
-        if (statusData.status === "completed" || statusData.status === "needs_review") {
-          break;
-        }
-      }
+      await waitForAudit({
+        getStatus: () => requestJson<AuditStatus>(`/api/audits/${auditId}/status`, { cache: "no-store" }),
+        onStatus: (status) => setAnalysisStage(stageToIndex[status.stage]),
+      });
 
       setAuditResults(
         await requestJson<AuditResultsBundle>(`/api/audits/${auditId}/results`, { cache: "no-store" }),
@@ -562,7 +556,7 @@ export default function AuditWizard() {
               </button>
             ) : (
               <button type="button" onClick={runFullAnalysis} className="btn-primary min-w-36">
-                {files.length > 0 ? "Run the audit" : "Run the audit without bills"}
+                Run the audit
               </button>
             )}
             {activeStep > 0 && (

@@ -22,84 +22,86 @@
   {
    "month": "2025-01",
    "cusum_score": 0.459,
-   "isolation_score": 0.57,
+   "isolation_score": 0.554,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-02",
    "cusum_score": 0.777,
-   "isolation_score": 0.503,
+   "isolation_score": 0.489,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-03",
    "cusum_score": 0.951,
-   "isolation_score": 0.498,
+   "isolation_score": 0.492,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-04",
    "cusum_score": 0.825,
-   "isolation_score": 0.49,
-   "flagged": false,
-   "reasons": []
+   "isolation_score": 0.474,
+   "flagged": true,
+   "reasons": [
+    "weather_normalized_residual"
+   ]
   },
   {
    "month": "2025-05",
    "cusum_score": 0.604,
-   "isolation_score": 0.492,
+   "isolation_score": 0.487,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-06",
    "cusum_score": 0.286,
-   "isolation_score": 0.495,
+   "isolation_score": 0.512,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-07",
    "cusum_score": 0.02,
-   "isolation_score": 0.524,
+   "isolation_score": 0.526,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-08",
    "cusum_score": 0.263,
-   "isolation_score": 0.482,
+   "isolation_score": 0.509,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-09",
    "cusum_score": 0.522,
-   "isolation_score": 0.49,
+   "isolation_score": 0.486,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-10",
    "cusum_score": 0.608,
-   "isolation_score": 0.496,
+   "isolation_score": 0.488,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-11",
    "cusum_score": 0.506,
-   "isolation_score": 0.507,
+   "isolation_score": 0.487,
    "flagged": false,
    "reasons": []
   },
   {
    "month": "2025-12",
    "cusum_score": 0.0,
-   "isolation_score": 0.57,
+   "isolation_score": 0.551,
    "flagged": true,
    "reasons": [
     "weather_normalized_residual",
@@ -163,7 +165,7 @@
     "gasKbtu": 6891500.0,
     "totalKbtu": 11416030.37,
     "cost": 211336.29,
-    "isAnomaly": false
+    "isAnomaly": true
    },
    {
     "month": "2025-05",
@@ -241,26 +243,25 @@
   "peakMonth": "2025-12",
   "lowestMonth": "2025-06",
   "seasonalVariation": 4.21,
-  "estimatedBaseload": 7579721.02,
-  "heatingPercent": 42.6,
+  "estimatedBaseload": 4202320.06,
+  "heatingPercent": 63.7,
   "coolingPercent": 5.5,
-  "baseloadPercent": 51.9,
-  "annualSavingsOpportunity": 847363.36,
+  "baseloadPercent": 30.8,
+  "annualSavingsOpportunity": 401000.0,
   "peerPercentile": 1.1,
   "clusterLabel": "Education, Cool, East North Central",
   "climateZone": "5A",
-  "anomalyCount": 1,
+  "anomalyCount": 2,
   "prism": {
-   "base_temperature_f": 64.0,
-   "r_squared": 0.9934,
-   "baseload_kbtu_per_month": 6005214.53,
-   "heating_slope_kbtu_per_hdd": 33773.3405,
-   "cooling_slope_kbtu_per_cdd": 3069.8873,
+   "base_temperature_f": 66.0,
+   "r_squared": 0.996,
+   "baseload_kbtu_per_month": 5023036.66,
+   "heating_slope_kbtu_per_hdd": 16663.6925,
+   "cooling_slope_kbtu_per_cdd": 9055.5443,
    "modeled_months": [
     "2025-01",
     "2025-02",
     "2025-03",
-    "2025-04",
     "2025-05",
     "2025-06",
     "2025-07",
@@ -273,7 +274,7 @@
  },
  "diagnostics": [
   {
-   "hypothesis_id": "403529c9-40cf-415c-8b79-063b049ae48a",
+   "hypothesis_id": "5b9e3abc-11bc-4875-9e07-210b354b079f",
    "title": "Peak demand behavior is eroding electric cost efficiency",
    "description": "Average demand is low relative to measured peak demand, which points to avoidable coincident peaks, startup stacking, or plant sequencing inefficiency.",
    "confidence": 5,
@@ -289,7 +290,7 @@
    "review_required": false
   },
   {
-   "hypothesis_id": "22f0a13c-453c-4dd7-9d28-da05af7c8ae3",
+   "hypothesis_id": "5b1336b7-75c4-4d60-a450-397942e4de92",
    "title": "A large share of use is effectively always-on",
    "description": "The modeled baseload remains high across the year, which usually indicates schedule drift, ventilation overrun, process loads, or other persistent non-weather-driven consumption.",
    "confidence": 4,
@@ -305,7 +306,7 @@
    "review_required": false
   },
   {
-   "hypothesis_id": "ee6d9d44-d79a-4cbc-8bf7-5bc4373c1beb",
+   "hypothesis_id": "cc6a6c13-3950-4a01-bfa4-118b9c2d3c9b",
    "title": "Heating load is materially driving annual energy use",
    "description": "The weather-normalized heating component remains elevated relative to peer expectations, which suggests plant, distribution, or envelope losses are contributing meaningfully to annual spend.",
    "confidence": 4,
@@ -321,7 +322,7 @@
    "review_required": false
   },
   {
-   "hypothesis_id": "05ab5410-5071-476c-9f7d-edca68bdfb20",
+   "hypothesis_id": "6fde214e-0b0a-4b14-a132-2ccaa838c1bf",
    "title": "Cooling demand is amplifying summer electric peaks",
    "description": "The combination of summer spikiness and cooling-sensitive PRISM behavior suggests chiller or airside controls are contributing to seasonal electric cost concentration.",
    "confidence": 3,
@@ -331,13 +332,13 @@
    ],
    "signals": [
     "prism_cooling_slope",
-    "seasonal_variation",
+    "summer_electric_use",
     "peak_kw"
    ],
    "review_required": false
   },
   {
-   "hypothesis_id": "75b467a4-a005-41c5-af9a-46302e2c2840",
+   "hypothesis_id": "9c9a1245-a790-411a-99f4-a3d38b3fddfe",
    "title": "Whole-building performance is lagging comparable peers",
    "description": "The building sits materially above the median EUI for Education, Cool, East North Central, indicating the opportunity is likely portfolio-wide operational optimization rather than one isolated retrofit.",
    "confidence": 3,
@@ -356,16 +357,16 @@
  ],
  "recommendations": [
   {
-   "recommendation_id": "b3c71e8a-3c72-4110-b14e-5b30995ef4fc",
+   "recommendation_id": "9e354515-7667-4d36-a57a-ad8f0cabe83a",
    "title": "Heating plant optimization",
    "description": "Recommission the heating plant, adjust hot-water or steam reset strategies, repair control valve drift, and tune distribution setpoints before considering capital replacement.",
-   "rationale": "Heating optimization is supported by a 42.6% heating share, gas spend of $989,419/yr, and building vintage factor 1.00.",
+   "rationale": "Heating optimization is supported by a 63.7% heating share, gas spend of $989,419/yr, and building vintage factor 1.00.",
    "estimated_cost_range": "$141,000-$422,500",
-   "estimated_savings_kwh": 64405.0,
-   "estimated_savings_therms": 101085.0,
-   "estimated_savings_usd": 93500.0,
-   "simple_payback_years": 3.01,
-   "npv_10y": 424187.5,
+   "estimated_savings_kwh": 69341.0,
+   "estimated_savings_therms": 108833.0,
+   "estimated_savings_usd": 100000.0,
+   "simple_payback_years": 2.82,
+   "npv_10y": 473263.37,
    "implementation_complexity": "Medium",
    "priority": 1,
    "dependencies": [
@@ -373,20 +374,20 @@
     "Distribution temperature verification"
    ],
    "hypothesis_ids": [
-    "ee6d9d44-d79a-4cbc-8bf7-5bc4373c1beb"
+    "cc6a6c13-3950-4a01-bfa4-118b9c2d3c9b"
    ]
   },
   {
-   "recommendation_id": "9243d5bb-eabf-4092-a407-6b7b8f6d3a66",
+   "recommendation_id": "53e058a1-c40f-4518-9668-8874b7ec5dd6",
    "title": "Whole-building retro-commissioning",
    "description": "Re-tune schedules, reset strategies, ventilation control logic, plant sequencing, and control loops to reduce whole-building waste without major equipment replacement.",
-   "rationale": "Retro-commissioning is supported by a 236.1% peer EUI gap, anomaly factor 0.25, and persistent non-weather load that suggests operational drift.",
+   "rationale": "Retro-commissioning is supported by a 236.1% peer EUI gap, anomaly factor 0.50, and persistent non-weather load that suggests operational drift.",
    "estimated_cost_range": "$112,000-$352,000",
-   "estimated_savings_kwh": 1268048.0,
-   "estimated_savings_therms": 66144.0,
-   "estimated_savings_usd": 204000.0,
-   "simple_payback_years": 1.14,
-   "npv_10y": 1308227.27,
+   "estimated_savings_kwh": 1325117.0,
+   "estimated_savings_therms": 75931.0,
+   "estimated_savings_usd": 220000.0,
+   "simple_payback_years": 1.05,
+   "npv_10y": 1429029.41,
    "implementation_complexity": "Medium",
    "priority": 2,
    "dependencies": [
@@ -394,95 +395,94 @@
     "BAS sequence documentation"
    ],
    "hypothesis_ids": [
-    "75b467a4-a005-41c5-af9a-46302e2c2840",
-    "22f0a13c-453c-4dd7-9d28-da05af7c8ae3"
+    "9c9a1245-a790-411a-99f4-a3d38b3fddfe",
+    "5b1336b7-75c4-4d60-a450-397942e4de92"
    ]
   },
   {
-   "recommendation_id": "df83f3c8-ff67-410b-8c77-07bc2bd89daa",
+   "recommendation_id": "c3a18ef8-a78d-4c5a-9d43-fefacbd4c149",
+   "title": "Steam and hot-water distribution tune-up",
+   "description": "Repair traps, insulation gaps, and control leakage in the heating distribution network to reduce standby and distribution losses.",
+   "rationale": "Distribution losses are a credible issue because the building has high annual gas spend, older infrastructure, and an institutional load profile where central heating distribution matters.",
+   "estimated_cost_range": "$64,000-$224,000",
+   "estimated_savings_kwh": 0.0,
+   "estimated_savings_therms": 35380.0,
+   "estimated_savings_usd": 30000.0,
+   "simple_payback_years": 4.8,
+   "npv_10y": 82504.01,
+   "implementation_complexity": "Medium",
+   "priority": 3,
+   "dependencies": [
+    "Distribution survey",
+    "Steam or hot-water maintenance log review"
+   ],
+   "hypothesis_ids": [
+    "cc6a6c13-3950-4a01-bfa4-118b9c2d3c9b"
+   ]
+  },
+  {
+   "recommendation_id": "3c924f4c-ae47-4ad1-b03e-b24f0c2ad740",
    "title": "Demand management and peak shaving",
    "description": "Resequence major equipment starts, flatten coincident peaks, and evaluate tariff-aware demand limiting or storage-assisted peak clipping.",
-   "rationale": "Demand recommendation is driven by load factor 0.530, estimated peak demand 3,748 kW, and an inferred demand-charge exposure of roughly 33% of annual electric spend.",
+   "rationale": "Demand recommendation is driven by load factor 0.530, estimated peak demand 3,748 kW, and an inferred demand-charge exposure of roughly 27% of annual electric spend.",
    "estimated_cost_range": "$56,000-$206,000",
    "estimated_savings_kwh": 135017.0,
    "estimated_savings_therms": 0.0,
-   "estimated_savings_usd": 86500.0,
-   "simple_payback_years": 1.51,
-   "npv_10y": 522086.56,
+   "estimated_savings_usd": 51000.0,
+   "simple_payback_years": 2.57,
+   "npv_10y": 254056.82,
    "implementation_complexity": "Medium",
-   "priority": 3,
+   "priority": 4,
    "dependencies": [
     "Utility tariff review",
     "Trend data for major plant loads"
    ],
    "hypothesis_ids": [
-    "403529c9-40cf-415c-8b79-063b049ae48a",
-    "05ab5410-5071-476c-9f7d-edca68bdfb20"
-   ]
-  },
-  {
-   "recommendation_id": "59406b00-cbb4-44fd-9d48-4ba3dd5d072c",
-   "title": "Cooling plant and airside optimization",
-   "description": "Tune chilled-water or DX plant sequencing, condenser reset, and airside temperature control to reduce summer peak electric intensity.",
-   "rationale": "Cooling optimization is based on a 5.5% cooling share, seasonal variation 4.21x, and strong summer peak behavior.",
-   "estimated_cost_range": "$80,000-$256,000",
-   "estimated_savings_kwh": 1455335.0,
-   "estimated_savings_therms": 0.0,
-   "estimated_savings_usd": 169500.0,
-   "simple_payback_years": 0.99,
-   "npv_10y": 1111747.66,
-   "implementation_complexity": "Medium",
-   "priority": 4,
-   "dependencies": [
-    "Cooling plant trend review",
-    "Airside sequence verification"
-   ],
-   "hypothesis_ids": [
-    "05ab5410-5071-476c-9f7d-edca68bdfb20",
-    "403529c9-40cf-415c-8b79-063b049ae48a"
+    "5b9e3abc-11bc-4875-9e07-210b354b079f",
+    "6fde214e-0b0a-4b14-a132-2ccaa838c1bf"
    ]
   }
  ],
  "financials": [
   {
-   "recommendation_id": "b3c71e8a-3c72-4110-b14e-5b30995ef4fc",
-   "annual_savings_usd": 93500.0,
-   "simple_payback_years": 3.01,
-   "npv_10y": 424187.5,
-   "cumulative_savings_10y": 1071872.72,
+   "recommendation_id": "9e354515-7667-4d36-a57a-ad8f0cabe83a",
+   "annual_savings_usd": 100000.0,
+   "simple_payback_years": 2.82,
+   "npv_10y": 473263.37,
+   "cumulative_savings_10y": 1146387.93,
    "discount_rate": 0.08,
    "escalation_rate": 0.03
   },
   {
-   "recommendation_id": "9243d5bb-eabf-4092-a407-6b7b8f6d3a66",
-   "annual_savings_usd": 204000.0,
-   "simple_payback_years": 1.14,
-   "npv_10y": 1308227.27,
-   "cumulative_savings_10y": 2338631.38,
+   "recommendation_id": "53e058a1-c40f-4518-9668-8874b7ec5dd6",
+   "annual_savings_usd": 220000.0,
+   "simple_payback_years": 1.05,
+   "npv_10y": 1429029.41,
+   "cumulative_savings_10y": 2522053.45,
    "discount_rate": 0.08,
    "escalation_rate": 0.03
   },
   {
-   "recommendation_id": "df83f3c8-ff67-410b-8c77-07bc2bd89daa",
-   "annual_savings_usd": 86500.0,
-   "simple_payback_years": 1.51,
-   "npv_10y": 522086.56,
-   "cumulative_savings_10y": 991625.56,
+   "recommendation_id": "c3a18ef8-a78d-4c5a-9d43-fefacbd4c149",
+   "annual_savings_usd": 30000.0,
+   "simple_payback_years": 4.8,
+   "npv_10y": 82504.01,
+   "cumulative_savings_10y": 343916.38,
    "discount_rate": 0.08,
    "escalation_rate": 0.03
   },
   {
-   "recommendation_id": "59406b00-cbb4-44fd-9d48-4ba3dd5d072c",
-   "annual_savings_usd": 169500.0,
-   "simple_payback_years": 0.99,
-   "npv_10y": 1111747.66,
-   "cumulative_savings_10y": 1943127.54,
+   "recommendation_id": "3c924f4c-ae47-4ad1-b03e-b24f0c2ad740",
+   "annual_savings_usd": 51000.0,
+   "simple_payback_years": 2.57,
+   "npv_10y": 254056.82,
+   "cumulative_savings_10y": 584657.84,
    "discount_rate": 0.08,
    "escalation_rate": 0.03
   }
  ],
  "report": {
-  "markdown": "# Executive Summary\n- Property: Sample university building, Evanston, Illinois\n- Building type: university\n- Site EUI: 219.2 kBtu/ft\u00b2\n- Peer percentile: 1.1th percentile within Education, Cool, East North Central\n- Estimated annual savings opportunity: $847,363\n\n## Energy Use Breakdown\n- Heating share: 42.6%\n- Cooling share: 5.5%\n- Baseload share: 51.9%\n- Peak month: 2025-12\n- Lowest month: 2025-06\n- Flagged anomaly months: 2025-12\n\n## Diagnostic Hypotheses\n- **Peak demand behavior is eroding electric cost efficiency** (confidence 5/5): Average demand is low relative to measured peak demand, which points to avoidable coincident peaks, startup stacking, or plant sequencing inefficiency. Evidence months: 2025-07.\n- **A large share of use is effectively always-on** (confidence 4/5): The modeled baseload remains high across the year, which usually indicates schedule drift, ventilation overrun, process loads, or other persistent non-weather-driven consumption. Evidence months: 2025-06.\n- **Heating load is materially driving annual energy use** (confidence 4/5): The weather-normalized heating component remains elevated relative to peer expectations, which suggests plant, distribution, or envelope losses are contributing meaningfully to annual spend. Evidence months: 2025-12.\n- **Cooling demand is amplifying summer electric peaks** (confidence 3/5): The combination of summer spikiness and cooling-sensitive PRISM behavior suggests chiller or airside controls are contributing to seasonal electric cost concentration. Evidence months: 2025-07.\n- **Whole-building performance is lagging comparable peers** (confidence 3/5): The building sits materially above the median EUI for Education, Cool, East North Central, indicating the opportunity is likely portfolio-wide operational optimization rather than one isolated retrofit. Evidence months: 2025-12, 2025-06.\n\n## Prioritized ECMs\n- **Heating plant optimization**: Recommission the heating plant, adjust hot-water or steam reset strategies, repair control valve drift, and tune distribution setpoints before considering capital replacement. Estimated annual savings $93,500, simple payback 3.01 years, 10-year NPV $424,188. Model basis: Heating optimization is supported by a 42.6% heating share, gas spend of $989,419/yr, and building vintage factor 1.00.\n- **Whole-building retro-commissioning**: Re-tune schedules, reset strategies, ventilation control logic, plant sequencing, and control loops to reduce whole-building waste without major equipment replacement. Estimated annual savings $204,000, simple payback 1.14 years, 10-year NPV $1,308,227. Model basis: Retro-commissioning is supported by a 236.1% peer EUI gap, anomaly factor 0.25, and persistent non-weather load that suggests operational drift.\n- **Demand management and peak shaving**: Resequence major equipment starts, flatten coincident peaks, and evaluate tariff-aware demand limiting or storage-assisted peak clipping. Estimated annual savings $86,500, simple payback 1.51 years, 10-year NPV $522,087. Model basis: Demand recommendation is driven by load factor 0.530, estimated peak demand 3,748 kW, and an inferred demand-charge exposure of roughly 33% of annual electric spend.\n- **Cooling plant and airside optimization**: Tune chilled-water or DX plant sequencing, condenser reset, and airside temperature control to reduce summer peak electric intensity. Estimated annual savings $169,500, simple payback 0.99 years, 10-year NPV $1,111,748. Model basis: Cooling optimization is based on a 5.5% cooling share, seasonal variation 4.21x, and strong summer peak behavior.\n\n## Next Steps\n- Validate any flagged anomaly months against operating changes or special events.\n- Confirm utility tariff structure before finalizing demand-management economics.\n- Use this output as a screening audit and refine with interval trends and plant data before capital commitment.",
+  "markdown": "# Executive Summary\n- Property: Sample university building, Evanston, Illinois\n- Building type: university\n- Site EUI: 219.2 kBtu/ft²\n- Peer percentile: 1.1th percentile within Education, Cool, East North Central\n- Estimated annual savings opportunity: $401,000\n\n## Energy Use Breakdown\n- Heating share: 63.7%\n- Cooling share: 5.5%\n- Baseload share: 30.8%\n- Peak month: 2025-12\n- Lowest month: 2025-06\n- Flagged anomaly months: 2025-04, 2025-12\n\n## Diagnostic Hypotheses\n- **Peak demand behavior is eroding electric cost efficiency** (confidence 5/5): Average demand is low relative to measured peak demand, which points to avoidable coincident peaks, startup stacking, or plant sequencing inefficiency. Evidence months: 2025-07.\n- **A large share of use is effectively always-on** (confidence 4/5): The modeled baseload remains high across the year, which usually indicates schedule drift, ventilation overrun, process loads, or other persistent non-weather-driven consumption. Evidence months: 2025-06.\n- **Heating load is materially driving annual energy use** (confidence 4/5): The weather-normalized heating component remains elevated relative to peer expectations, which suggests plant, distribution, or envelope losses are contributing meaningfully to annual spend. Evidence months: 2025-12.\n- **Cooling demand is amplifying summer electric peaks** (confidence 3/5): The combination of summer spikiness and cooling-sensitive PRISM behavior suggests chiller or airside controls are contributing to seasonal electric cost concentration. Evidence months: 2025-07.\n- **Whole-building performance is lagging comparable peers** (confidence 3/5): The building sits materially above the median EUI for Education, Cool, East North Central, indicating the opportunity is likely portfolio-wide operational optimization rather than one isolated retrofit. Evidence months: 2025-12, 2025-06.\n\n## Prioritized ECMs\n- **Heating plant optimization**: Recommission the heating plant, adjust hot-water or steam reset strategies, repair control valve drift, and tune distribution setpoints before considering capital replacement. Estimated annual savings $100,000, simple payback 2.82 years, 10-year NPV $473,263. Model basis: Heating optimization is supported by a 63.7% heating share, gas spend of $989,419/yr, and building vintage factor 1.00.\n- **Whole-building retro-commissioning**: Re-tune schedules, reset strategies, ventilation control logic, plant sequencing, and control loops to reduce whole-building waste without major equipment replacement. Estimated annual savings $220,000, simple payback 1.05 years, 10-year NPV $1,429,029. Model basis: Retro-commissioning is supported by a 236.1% peer EUI gap, anomaly factor 0.50, and persistent non-weather load that suggests operational drift.\n- **Steam and hot-water distribution tune-up**: Repair traps, insulation gaps, and control leakage in the heating distribution network to reduce standby and distribution losses. Estimated annual savings $30,000, simple payback 4.8 years, 10-year NPV $82,504. Model basis: Distribution losses are a credible issue because the building has high annual gas spend, older infrastructure, and an institutional load profile where central heating distribution matters.\n- **Demand management and peak shaving**: Resequence major equipment starts, flatten coincident peaks, and evaluate tariff-aware demand limiting or storage-assisted peak clipping. Estimated annual savings $51,000, simple payback 2.57 years, 10-year NPV $254,057. Model basis: Demand recommendation is driven by load factor 0.530, estimated peak demand 3,748 kW, and an inferred demand-charge exposure of roughly 27% of annual electric spend.\n\n## Next Steps\n- Validate any flagged anomaly months against operating changes or special events.\n- Confirm utility tariff structure before finalizing demand-management economics.\n- Use this output as a screening audit and refine with interval trends and plant data before capital commitment.",
   "citations": [
    "Peak demand behavior is eroding electric cost efficiency: 2025-07",
    "A large share of use is effectively always-on: 2025-06",
@@ -491,20 +491,22 @@
    "Whole-building performance is lagging comparable peers: 2025-12, 2025-06"
   ],
   "hypothesis_ids": [
-   "403529c9-40cf-415c-8b79-063b049ae48a",
-   "22f0a13c-453c-4dd7-9d28-da05af7c8ae3",
-   "ee6d9d44-d79a-4cbc-8bf7-5bc4373c1beb",
-   "05ab5410-5071-476c-9f7d-edca68bdfb20",
-   "75b467a4-a005-41c5-af9a-46302e2c2840"
+   "5b9e3abc-11bc-4875-9e07-210b354b079f",
+   "5b1336b7-75c4-4d60-a450-397942e4de92",
+   "cc6a6c13-3950-4a01-bfa4-118b9c2d3c9b",
+   "6fde214e-0b0a-4b14-a132-2ccaa838c1bf",
+   "9c9a1245-a790-411a-99f4-a3d38b3fddfe"
   ],
   "recommendation_ids": [
-   "b3c71e8a-3c72-4110-b14e-5b30995ef4fc",
-   "9243d5bb-eabf-4092-a407-6b7b8f6d3a66",
-   "df83f3c8-ff67-410b-8c77-07bc2bd89daa",
-   "59406b00-cbb4-44fd-9d48-4ba3dd5d072c"
+   "9e354515-7667-4d36-a57a-ad8f0cabe83a",
+   "53e058a1-c40f-4518-9668-8874b7ec5dd6",
+   "c3a18ef8-a78d-4c5a-9d43-fefacbd4c149",
+   "3c924f4c-ae47-4ad1-b03e-b24f0c2ad740"
   ],
   "provider": "deterministic"
  },
- "warnings": [],
+ "warnings": [
+  "Weather records were not available for all months. The audit uses 30-year average weather for those months, so the heating and cooling results are less accurate."
+ ],
  "metadata": {}
 }
