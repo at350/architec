@@ -237,7 +237,9 @@ def delete_audit(audit_id: str) -> None:
     if queue.is_running(audit_id) or status.status == "running" or status.stage == "queued":
         raise HTTPException(status_code=409, detail="The audit still runs. Wait until it stops, then delete it.")
     try:
-        repository.delete_audit(audit_id)
+        # An upload that continues after the deletion would leave a bill that no audit owns.
+        with one_upload_at_a_time(audit_id):
+            repository.delete_audit(audit_id)
     except (OSError, RuntimeError) as exc:
         logger.exception("Audit %s could not be deleted", audit_id)
         raise HTTPException(status_code=503, detail="The audit could not be deleted. Try again in a few minutes.") from exc
