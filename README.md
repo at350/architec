@@ -65,6 +65,8 @@ To change the code, use the steps below. They show each change immediately.
    GEMINI_API_KEY=your_key
    NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your_id
    # Add other keys as needed, such as NOAA_API_TOKEN
+   # On a public site, set its address before the build, for the preview image of shared links:
+   # SITE_URL=https://your-domain
    ```
 
    The backend stops AI calls when their cost in a calendar month reaches $50. Audits then use the calculated report, but they cannot read scanned bills. If you change the model, change the prices also.
