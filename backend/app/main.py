@@ -33,7 +33,7 @@ storage_service = DocumentStorageService(
     supabase_storage_bucket=settings.supabase_storage_bucket,
 )
 repository = AuditRepository(conn, settings.upload_dir, storage_service)
-queue = AuditJobQueue(settings.max_workers)
+queue = AuditJobQueue(settings.max_workers, on_heartbeat=repository.keep_alive)
 peer_data_path = Path(__file__).resolve().parents[1] / "data" / "cbecs_2018_public_use_peers.csv"
 if not peer_data_path.exists():
     peer_data_path = Path(__file__).resolve().parents[1] / "data" / "cbecs_clusters.json"
