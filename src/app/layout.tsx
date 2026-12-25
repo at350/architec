@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
+import { connection } from "next/server";
 
 import "./globals.css";
 import { Navbar } from "@/components/ui/Navbar";
@@ -21,11 +22,14 @@ export const metadata: Metadata = {
     "Upload 12 months of utility bills. Architec compares your building with similar buildings and ranks the upgrades that save the most money.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // A page made at build time cannot have the nonce that src/proxy.ts makes for each page view.
+  await connection();
+
   return (
     <html lang="en" className={archivo.variable} data-scroll-behavior="smooth">
       <body>
