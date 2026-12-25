@@ -14,7 +14,7 @@ Reading = TypeVar("Reading", OCRReading, NormalizedUtilityReading)
 AVERAGE_USD_PER_KWH = 0.1341
 AVERAGE_USD_PER_THERM = 10.98 / 10.4
 # A ratio out of this range is probably a reading error.
-LOWEST_PRICE_RATIO = 1.0
+LOWEST_PRICE_RATIO = 0.5
 HIGHEST_PRICE_RATIO = 20.0
 
 

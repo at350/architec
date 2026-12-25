@@ -977,9 +977,10 @@ def _emissions_lines(analysis: AnalysisResults) -> list[str]:
     if analysis.electricityEmissionsTons is None or analysis.gasEmissionsTons is None:
         return []
     total = analysis.electricityEmissionsTons + analysis.gasEmissionsTons
+    fuel = "fuels" if analysis.fuelMix else "gas"
     return [
         f"- Carbon emissions: {total:,.1f} metric tons CO2e per year ({analysis.electricityEmissionsTons:,.1f} from electricity, "
-        f"{analysis.gasEmissionsTons:,.1f} from gas). Source: U.S. EPA eGRID2023, region {analysis.gridRegion}, "
+        f"{analysis.gasEmissionsTons:,.1f} from {fuel}). Source: U.S. EPA eGRID2023, region {analysis.gridRegion}, "
         "and EPA GHG Emission Factors Hub 2025."
     ]
 
@@ -1147,7 +1148,7 @@ def _build_recommendation_inputs(
     institutional_factor = 1.0 if "institutional" in peer.cluster_label.lower() or "university" in peer.archetype_label.lower() else 0.0
     return RecommendationModelInputs(
         electric_rate=_clamp(electric_rate, 0.05, 0.40),
-        gas_rate=_clamp(gas_rate, 0.35, 2.50) if analysis.totalGas > 0 else 0.0,
+        gas_rate=_clamp(gas_rate, 0.35, 5.00) if analysis.totalGas > 0 else 0.0,
         annual_electric_cost=annual_electric_cost,
         annual_gas_cost=annual_gas_cost,
         annual_savings_opportunity=analysis.annualSavingsOpportunity,
