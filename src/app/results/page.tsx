@@ -10,7 +10,7 @@ import { DeleteAudit } from "@/components/ui/DeleteAudit";
 import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
 import { useAudit } from "@/context/AuditContext";
-import { formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import { describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
 export default function ResultsPage() {
@@ -58,6 +58,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
       ? ["The energy use for each square foot is not usual. Check the floor area and the bills.", ...warnings]
       : warnings;
   const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
+  const emissions = formatEmissions(analysis.electricityEmissionsTons, analysis.gasEmissionsTons);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
 
   return (
@@ -86,6 +87,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
         />
         <Stat label="Efficiency rank, where 100th is best" value={formatOrdinal(percentile)} detail="percentile" />
       </dl>
+      {emissions && <p className="mt-8 text-body">{emissions}</p>}
 
       {notes.length > 0 && (
         <section className="mt-10 rounded-lg bg-heat-soft p-5 sm:p-6" aria-labelledby="warnings">
@@ -106,9 +108,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
             Energy use by month
           </h2>
           <p className="mb-5 mt-1 text-body">
-            {flaggedMonths.length > 0
-              ? `Look at ${flaggedMonths.map((month) => formatMonth(month.month, true)).join(", ")}. The weather does not explain the energy use.`
-              : "The weather explains the energy use in each month."}
+            {describeWeatherFit(analysis.prism?.cv_rmse, flaggedMonths.map((month) => month.month))}
           </p>
           <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
         </section>

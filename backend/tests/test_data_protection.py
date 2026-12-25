@@ -94,7 +94,7 @@ class AuditAccessTest(AuditApiTestCase):
     def test_upload_stays_in_the_audit_directory_and_hides_its_location(self) -> None:
         audit_id, headers = self.create()
         response = self.client.post(
-            f"/audits/{audit_id}/files", headers=headers, files={"files": ("../../my bill.pdf", b"%PDF", "application/pdf")}
+            f"/audits/{audit_id}/files", headers=headers, files={"files": ("../../my bill.pdf", b"%PDF-1.4", "application/pdf")}
         )
         self.assertEqual(response.status_code, 200)
         document = response.json()["uploaded"][0]
