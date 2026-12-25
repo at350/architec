@@ -24,6 +24,7 @@ from .analytics.prism import (
     fit_prism_model,
     fit_prism_series,
 )
+from .analytics.source_energy import source_kbtu
 from .repository import AuditRepository
 from .schemas import (
     AnalysisResults,
@@ -123,7 +124,12 @@ class AuditPipeline:
                     "The comparison data has no apartment buildings. The rank compares this building with "
                     "commercial buildings of all types, so it is only an approximate value."
                 )
-            peer = self.peer_service.assign(building, self._compute_site_eui(annual, building), self.weather_service.derive_climate_zone(building))
+            peer = self.peer_service.assign(
+                building,
+                self._compute_site_eui(annual, building),
+                self.weather_service.derive_climate_zone(building),
+                source_eui=sum(source_kbtu(row.kwh, row.therms) for row in annual) / max(building.squareFeet, 1),
+            )
             analysis = self._build_analysis(building, normalized, annual, weather, prism, anomalies, peer, anomaly_months)
             self.repository.save_peer_assignment(audit_id, peer)
             self.repository.save_analysis(audit_id, analysis)

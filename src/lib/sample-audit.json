@@ -118,7 +118,10 @@
   "benchmark_eui": 70.9,
   "median_eui": 65.2,
   "top_quartile_eui": 46.8,
-  "source": "cbecs_2018_public_use"
+  "source": "cbecs_2018_public_use",
+  "source_eui": 360.0,
+  "source_median_eui": 112.1,
+  "source_percentile": 1.0
  },
  "analysis": {
   "totalElectricity": 17399123.0,

@@ -964,6 +964,15 @@ def _plug_process_candidate(building: BuildingProfile, analysis: AnalysisResults
     )
 
 
+def _source_energy_lines(peer: PeerClusterAssignment) -> list[str]:
+    if peer.source_eui is None:
+        return []
+    return [
+        f"- Source EUI: {peer.source_eui:.1f} kBtu/ft², {peer.source_percentile:.1f}th percentile. "
+        f"The typical similar building has {peer.source_median_eui:.1f}. Source energy includes the losses at power plants."
+    ]
+
+
 def _emissions_lines(analysis: AnalysisResults) -> list[str]:
     if analysis.electricityEmissionsTons is None or analysis.gasEmissionsTons is None:
         return []
@@ -1001,6 +1010,7 @@ def _deterministic_markdown(
         f"- Building type: {building.buildingType}",
         f"- Site EUI: {analysis.siteEUI:.1f} kBtu/ft²",
         f"- Peer percentile: {analysis.peerPercentile:.1f}th percentile within {peer.archetype_label}",
+        *_source_energy_lines(peer),
         f"- Estimated annual savings opportunity: ${analysis.annualSavingsOpportunity:,.0f}",
         "",
         "## Energy Use Breakdown",
