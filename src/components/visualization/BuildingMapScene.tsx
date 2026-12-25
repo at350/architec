@@ -2,7 +2,7 @@
 
 import { MercatorCoordinate, type CustomLayerInterface, type Map as MapLibreMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Map, { Layer, Marker, type MapRef } from "react-map-gl/maplibre";
+import Map, { Layer, Marker, type MapRef } from "@vis.gl/react-maplibre";
 import * as THREE from "three";
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from "three-mesh-bvh";
 
