@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Map, { Marker } from "react-map-gl/mapbox";
-import "mapbox-gl/dist/mapbox-gl.css";
+import Map, { Marker } from "react-map-gl/maplibre";
+import "maplibre-gl/dist/maplibre-gl.css";
 import {
   Building2,
   CheckCircle2,
@@ -19,10 +19,10 @@ import { useAudit } from "@/context/AuditContext";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { LoadingPipeline } from "@/components/ui/LoadingPipeline";
+import { MapUnavailable } from "@/components/visualization/MapUnavailable";
+import { MAP_STYLE_LIGHT } from "@/lib/map-config";
 import type { BuildingInfo } from "@/lib/analysis";
 import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
-
-const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
 const steps = [
   { id: "location", label: "Location", icon: MapPin },
@@ -115,6 +115,7 @@ export default function AuditWizard() {
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
   const [locationError, setLocationError] = useState("");
+  const [mapFailed, setMapFailed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [analysisStage, setAnalysisStage] = useState(0);
@@ -477,20 +478,28 @@ export default function AuditWizard() {
 
                   {buildingInfo.lat !== 0 && (
                     <div className="overflow-hidden rounded-[1.8rem] border border-white/65 bg-white/24">
-                      <div className="h-[22rem]">
+                      <div className="relative h-[22rem]">
                         <Map
-                          mapboxAccessToken={MAPBOX_TOKEN}
+                          key={`${buildingInfo.lng},${buildingInfo.lat}`}
                           initialViewState={{
                             longitude: buildingInfo.lng,
                             latitude: buildingInfo.lat,
                             zoom: 15,
                             pitch: 42,
                           }}
-                          mapStyle="mapbox://styles/mapbox/light-v11"
-                          attributionControl={false}
+                          mapStyle={MAP_STYLE_LIGHT}
+                          onLoad={() => setMapFailed(false)}
+                          onError={(event) => {
+                            console.error("Map error:", event.error);
+                            // One missing tile is not a problem. A style that did not load is.
+                            if (!event.target.isStyleLoaded()) {
+                              setMapFailed(true);
+                            }
+                          }}
                         >
                           <Marker longitude={buildingInfo.lng} latitude={buildingInfo.lat} color="#1a6040" />
                         </Map>
+                        {mapFailed && <MapUnavailable />}
                       </div>
                       <div className="border-t border-white/55 px-5 py-4">
                         <div className="font-heading text-[1.15rem] font-bold tracking-[-0.04em] text-navy">

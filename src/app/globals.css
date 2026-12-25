@@ -424,7 +424,7 @@ img {
   stroke-linecap: round;
 }
 
-.mapboxgl-map {
+.maplibregl-map {
   border-radius: 24px;
 }
 

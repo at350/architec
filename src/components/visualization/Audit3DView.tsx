@@ -11,7 +11,7 @@ import { useAudit } from "@/context/AuditContext";
 import type { VisualizationSceneResponse, VisualizationOverlayMode, VisualizationScenario } from "@/lib/visualization";
 import { applyScenarioToThermal } from "@/lib/visualization";
 
-const MapboxThreeScene = dynamic(() => import("@/components/visualization/MapboxThreeScene"), {
+const BuildingMapScene = dynamic(() => import("@/components/visualization/BuildingMapScene"), {
   ssr: false,
   loading: () => (
     <div className="flex h-full items-center justify-center text-[var(--text-secondary)]">
@@ -203,7 +203,7 @@ export default function Audit3DView() {
               </div>
             ) : (
               <div className="h-[720px] overflow-hidden">
-                <MapboxThreeScene
+                <BuildingMapScene
                   data={data}
                   scenario={scenario}
                   overlay={overlay}

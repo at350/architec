@@ -9,7 +9,7 @@ import { ArrowLeft, LoaderCircle, RefreshCcw } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import type { VisualizationOverlayMode, VisualizationScenario, VisualizationSceneResponse } from "@/lib/visualization";
 
-const MapboxThreeScene = dynamic(() => import("@/components/visualization/MapboxThreeScene"), {
+const BuildingMapScene = dynamic(() => import("@/components/visualization/BuildingMapScene"), {
   ssr: false,
   loading: () => (
     <div className="flex h-full items-center justify-center text-[var(--text-secondary)]">
@@ -271,7 +271,7 @@ export default function VisualizationDevPage() {
               </div>
             ) : (
               <div className="h-[820px] overflow-hidden">
-                <MapboxThreeScene
+                <BuildingMapScene
                   data={data}
                   scenario={scenario}
                   overlay={overlay}

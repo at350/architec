@@ -20,7 +20,7 @@
     "geotiff": "^3.0.5",
     "geotiff-geokeys-to-proj4": "^2024.4.13",
     "lucide-react": "^1.8.0",
-    "mapbox-gl": "^3.21.0",
+    "maplibre-gl": "^6.23.1",
     "next": "16.5.3",
     "proj4": "^2.20.8",
     "react": "19.3.1",
