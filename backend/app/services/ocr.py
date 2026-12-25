@@ -11,9 +11,9 @@ import zlib
 
 from ..config import settings
 from ..schemas import OCRDocumentResult, OCRReading, UploadedDocument
-from .ai_readings import parse_ai_readings
 from .gemini_fixtures import load_response_text, save_recording
 from .gemini_io import log_gemini_event
+from .ai_readings import parse_ai_readings
 
 
 class OCRService:
