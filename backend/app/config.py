@@ -57,7 +57,6 @@ class Settings:
     ai_input_usd_per_million: float = float(os.getenv("AUDITAI_AI_INPUT_USD_PER_MILLION", "1.50"))
     ai_output_usd_per_million: float = float(os.getenv("AUDITAI_AI_OUTPUT_USD_PER_MILLION", "7.50"))
     noaa_api_token: str = os.getenv("NOAA_API_TOKEN", "")
-    solar_api_key: str = os.getenv("GOOGLE_SOLAR_API_KEY", "")
     supabase_url: str = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     supabase_storage_bucket: str = os.getenv("SUPABASE_STORAGE_BUCKET", "audit-documents")
