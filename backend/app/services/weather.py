@@ -2,21 +2,29 @@ from __future__ import annotations
 
 import calendar
 import json
+import time
 from datetime import date, datetime
-from math import asin, cos, pi, radians, sin, sqrt
+from math import cos, radians
+from threading import Lock
 from urllib import error, parse, request
 
-from ..analytics.degree_days import REFERENCE_BASE_F, estimate_degree_days
+from ..analytics.climate import distance_km, nearest_climate_normals, nearest_climate_zone
+from ..analytics.degree_days import days_in_month
 from ..config import settings
 from ..schemas import BuildingProfile, WeatherMonthFeature
 from .weather_fixtures import save_fixture, try_load_fixture_by_month
 
 
-MONTH_LABELS = [f"2024-{index:02d}" for index in range(1, 13)]
 NOAA_CDO_BASE_URL = "https://www.ncei.noaa.gov/cdo-web/api/v2"
 NOAA_MAX_RADIUS_KM = 50.0
 NOAA_MAX_STATIONS = 10
+NOAA_MAX_FAILED_REQUESTS = 3
 NOAA_REQUEST_TIMEOUT_SECONDS = 8
+NOAA_MAX_ATTEMPTS = 3
+# NOAA refuses more than five requests in one second for each token.
+NOAA_MIN_INTERVAL_SECONDS = 0.25
+# With fewer measured days, the month average is not reliable.
+MIN_DAYS_PER_MONTH = 20
 
 
 class WeatherService:
@@ -24,45 +32,49 @@ class WeatherService:
         self.noaa_api_token = noaa_api_token
 
     def derive_climate_zone(self, building: BuildingProfile) -> str:
-        lat = building.lat
-        if lat >= 45:
-            return "6A"
-        if lat >= 40:
-            return "5A"
-        if lat >= 36:
-            return "4A"
-        if lat >= 32:
-            return "3A"
-        return "2A"
+        return nearest_climate_zone(building.lat, building.lng)
 
     def build_monthly_features(self, building: BuildingProfile, months: list[str]) -> list[WeatherMonthFeature]:
         requested_months = sorted(set(months))
         if not requested_months:
             return []
 
-        features: list[WeatherMonthFeature] | None = None
+        by_month: dict[str, WeatherMonthFeature] = {}
         if self.noaa_api_token:
             try:
-                stations = self._find_candidate_stations(building.lat, building.lng, requested_months)
-                for station in stations[:NOAA_MAX_STATIONS]:
-                    try:
-                        features = self._fetch_monthly_features_from_noaa(station, requested_months)
-                        break
-                    except RuntimeError:
-                        continue
+                by_month = self._fetch_measured_months(building, requested_months)
             except Exception:
                 # The audit must still run if NOAA is unavailable or the token is invalid.
                 pass
 
-        if features is None:
+        missing = [month for month in requested_months if month not in by_month]
+        if missing:
             if not settings.prod:
-                features = self._materialize_weather_from_fixture_or_fallback(building, requested_months)
+                estimated = self._materialize_weather_from_fixture_or_fallback(building, missing)
             else:
-                features = self._build_fallback_monthly_features(building, requested_months)
+                estimated = self._build_fallback_monthly_features(building, missing)
+            by_month.update({feature.month: feature for feature in estimated})
+        features = [by_month[month] for month in requested_months]
 
         save_fixture(requested_months, features)
 
         return features
+
+    def _fetch_measured_months(self, building: BuildingProfile, months: list[str]) -> dict[str, WeatherMonthFeature]:
+        """Get as many months as possible. If a station has gaps, the next station can fill them."""
+        by_month: dict[str, WeatherMonthFeature] = {}
+        failures = 0
+        for station in self._find_candidate_stations(building.lat, building.lng, months)[:NOAA_MAX_STATIONS]:
+            missing = [month for month in months if month not in by_month]
+            if not missing or failures >= NOAA_MAX_FAILED_REQUESTS:
+                break
+            try:
+                features = self._fetch_monthly_features_from_noaa(station, missing)
+            except RuntimeError:
+                failures += 1
+                continue
+            by_month.update({feature.month: feature for feature in features})
+        return by_month
 
     def _materialize_weather_from_fixture_or_fallback(
         self,
@@ -85,23 +97,20 @@ class WeatherService:
         building: BuildingProfile,
         months: list[str],
     ) -> list[WeatherMonthFeature]:
-        climate_zone = self.derive_climate_zone(building)
-        lat_factor = max(min((building.lat - 25) / 20, 1), 0)
+        """Use the 30-year averages of the nearest station."""
+        normals = nearest_climate_normals(building.lat, building.lng)
         features: list[WeatherMonthFeature] = []
         for month in months:
-            month_num = int(month.split("-")[1])
-            seasonal = cos(((month_num - 1) / 12) * 2 * pi)
-            avg_temp = 60 - (lat_factor * 18 * seasonal)
-            hdd, cdd = estimate_degree_days(month, avg_temp, REFERENCE_BASE_F)
+            index = int(month.split("-")[1]) - 1
             features.append(
                 WeatherMonthFeature(
                     month=month,
-                    avg_temp_f=round(avg_temp, 2),
-                    hdd=round(hdd, 2),
-                    cdd=round(cdd, 2),
-                    station_id=f"fallback-{climate_zone.lower()}",
-                    station_name=f"{climate_zone} climate fallback",
-                    source="climate_zone_fallback",
+                    avg_temp_f=normals.avg_temp_f[index],
+                    hdd=normals.hdd[index],
+                    cdd=normals.cdd[index],
+                    station_id=normals.station_id,
+                    station_name=normals.name,
+                    source="climate_normals",
                 )
             )
         return features
@@ -132,16 +141,14 @@ class WeatherService:
                 continue
             station_lat = float(candidate.get("latitude") or 0.0)
             station_lng = float(candidate.get("longitude") or 0.0)
-            distance_km = _haversine_km(lat, lng, station_lat, station_lng)
-            if distance_km > NOAA_MAX_RADIUS_KM:
+            distance = distance_km(lat, lng, station_lat, station_lng)
+            if distance > NOAA_MAX_RADIUS_KM:
                 continue
             mindate = _parse_api_date(str(candidate.get("mindate") or ""))
             maxdate = _parse_api_date(str(candidate.get("maxdate") or ""))
-            if mindate and mindate > start_date:
+            if (mindate and mindate > end_date) or (maxdate and maxdate < start_date):
                 continue
-            if maxdate and maxdate < end_date:
-                continue
-            viable.append((distance_km, candidate))
+            viable.append((distance, candidate))
 
         viable.sort(
             key=lambda item: (
@@ -150,7 +157,7 @@ class WeatherService:
                 -float(item[1].get("datacoverage") or 0.0),
             )
         )
-        return [candidate for _distance_km, candidate in viable]
+        return [candidate for _distance, candidate in viable]
 
     def _fetch_monthly_features_from_noaa(
         self,
@@ -159,23 +166,24 @@ class WeatherService:
     ) -> list[WeatherMonthFeature]:
         station_id = str(station["id"])
         station_name = str(station.get("name") or station_id)
-        start_date, end_date = _month_bounds(months)
-        payload = self._request_noaa_json(
-            "/data",
-            {
-                "datasetid": "GHCND",
-                "stationid": station_id,
-                "startdate": start_date.isoformat(),
-                "enddate": end_date.isoformat(),
-                "datatypeid": ["TMIN", "TMAX"],
-                "units": "standard",
-                "limit": 1000,
-            },
-        )
-
-        rows = payload.get("results", [])
-        if not isinstance(rows, list) or not rows:
-            raise RuntimeError("NOAA daily summaries returned no rows")
+        rows: list[object] = []
+        for year_months in _split_by_year(months):
+            start_date, end_date = _month_bounds(year_months)
+            payload = self._request_noaa_json(
+                "/data",
+                {
+                    "datasetid": "GHCND",
+                    "stationid": station_id,
+                    "startdate": start_date.isoformat(),
+                    "enddate": end_date.isoformat(),
+                    "datatypeid": ["TMIN", "TMAX"],
+                    "units": "standard",
+                    "limit": 1000,
+                },
+            )
+            results = payload.get("results", [])
+            if isinstance(results, list):
+                rows.extend(results)
 
         daily_temps: dict[str, dict[str, float]] = {}
         for row in rows:
@@ -208,14 +216,16 @@ class WeatherService:
         features: list[WeatherMonthFeature] = []
         for month in months:
             stats = monthly_stats[month]
-            if stats["days"] <= 0:
-                raise RuntimeError(f"NOAA daily summaries missing temperature coverage for {month}")
+            if stats["days"] < MIN_DAYS_PER_MONTH:
+                continue
+            # Degree days are a total, so days without data must not decrease them.
+            full_month = days_in_month(month) / stats["days"]
             features.append(
                 WeatherMonthFeature(
                     month=month,
                     avg_temp_f=round(stats["temp_sum"] / stats["days"], 2),
-                    hdd=round(stats["hdd_sum"], 2),
-                    cdd=round(stats["cdd_sum"], 2),
+                    hdd=round(stats["hdd_sum"] * full_month, 2),
+                    cdd=round(stats["cdd_sum"] * full_month, 2),
                     station_id=station_id,
                     station_name=station_name,
                     source="noaa",
@@ -231,13 +241,48 @@ class WeatherService:
             f"{NOAA_CDO_BASE_URL}{path}?{query}",
             headers={"token": self.noaa_api_token},
         )
-        try:
-            with request.urlopen(req, timeout=NOAA_REQUEST_TIMEOUT_SECONDS) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except error.HTTPError as exc:
-            raise RuntimeError(exc.read().decode("utf-8")) from exc
-        except Exception as exc:
-            raise RuntimeError(str(exc)) from exc
+        for attempt in range(NOAA_MAX_ATTEMPTS):
+            _request_pace.wait()
+            try:
+                with request.urlopen(req, timeout=NOAA_REQUEST_TIMEOUT_SECONDS) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except error.HTTPError as exc:
+                if exc.code == 429 and attempt < NOAA_MAX_ATTEMPTS - 1:
+                    # A different server process can use the same token.
+                    time.sleep(1)
+                    continue
+                raise RuntimeError(exc.read().decode("utf-8")) from exc
+            except Exception as exc:
+                raise RuntimeError(str(exc)) from exc
+        raise RuntimeError("NOAA did not answer")
+
+
+class RequestPace:
+    """Keep a minimum time between requests, also when more than one audit runs."""
+
+    def __init__(self, interval_seconds: float) -> None:
+        self.interval_seconds = interval_seconds
+        self._lock = Lock()
+        self._next_start = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            start = max(now, self._next_start)
+            self._next_start = start + self.interval_seconds
+        if start > now:
+            time.sleep(start - now)
+
+
+_request_pace = RequestPace(NOAA_MIN_INTERVAL_SECONDS)
+
+
+def _split_by_year(months: list[str]) -> list[list[str]]:
+    """NOAA permits a maximum of one year of daily data in each request."""
+    by_year: dict[str, list[str]] = {}
+    for month in sorted(months):
+        by_year.setdefault(month[:4], []).append(month)
+    return list(by_year.values())
 
 
 def _month_bounds(months: list[str]) -> tuple[date, date]:
@@ -276,13 +321,3 @@ def _station_temperature_priority(station_id: str) -> int:
         return 4
     return 3
 
-
-def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    lat1_rad = radians(lat1)
-    lon1_rad = radians(lon1)
-    lat2_rad = radians(lat2)
-    lon2_rad = radians(lon2)
-    delta_lat = lat2_rad - lat1_rad
-    delta_lon = lon2_rad - lon1_rad
-    a = sin(delta_lat / 2) ** 2 + cos(lat1_rad) * cos(lat2_rad) * sin(delta_lon / 2) ** 2
-    return 6371.0 * 2 * asin(sqrt(a))
