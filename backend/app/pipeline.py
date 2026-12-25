@@ -112,6 +112,11 @@ class AuditPipeline:
             prism = fit_prism_model(normalized, weather, anomaly_months)
             annual = build_annual_months(normalized, weather, anomaly_months)
             self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
+            if building.buildingType == "multifamily":
+                warnings.append(
+                    "The comparison data has no apartment buildings. The rank compares this building with "
+                    "commercial buildings of all types, so it is only an approximate value."
+                )
             peer = self.peer_service.assign(building, self._compute_site_eui(annual, building), self.weather_service.derive_climate_zone(building))
             analysis = self._build_analysis(building, normalized, annual, weather, prism, anomalies, peer, anomaly_months)
             self.repository.save_peer_assignment(audit_id, peer)
