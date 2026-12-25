@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -118,8 +121,34 @@ def create_audit(payload: CreateAuditRequest, visitor: str | None = Depends(get_
     )
 
 
+_uploading: set[str] = set()
+_uploading_lock = Lock()
+
+
+@contextmanager
+def one_upload_at_a_time(audit_id: str) -> Iterator[None]:
+    """Refuse a second upload for the same audit, so that parallel uploads cannot pass the file limit together."""
+    with _uploading_lock:
+        if audit_id in _uploading:
+            raise HTTPException(
+                status_code=409, detail="Your files are still uploading. Wait until the upload is complete."
+            )
+        _uploading.add(audit_id)
+    try:
+        yield
+    finally:
+        with _uploading_lock:
+            _uploading.discard(audit_id)
+
+
+# Not "async": the copy to Supabase can take a minute, and an async route would stop all other visitors for that time.
 @audit_router.post("/files")
-async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> dict[str, object]:
+def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> dict[str, object]:
+    with one_upload_at_a_time(audit_id):
+        return save_uploads(audit_id, files)
+
+
+def save_uploads(audit_id: str, files: list[UploadFile]) -> dict[str, object]:
     try:
         repository.get_building(audit_id)
     except KeyError as exc:
@@ -147,7 +176,6 @@ async def upload_files(audit_id: str, files: list[UploadFile] = File(...)) -> di
         file_types.append(file_type)
     uploaded = []
     for upload, file_type in zip(files, file_types):
-        # No "await" from the check to the last save, so that parallel uploads cannot pass the check together.
         content = upload.file.read()
         uploaded.append(
             repository.save_uploaded_bytes(audit_id, upload.filename or "upload.bin", file_type, content)
