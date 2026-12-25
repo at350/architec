@@ -46,6 +46,8 @@ def _parse_reading(item: Any, document_id: str, document_confidence: float) -> O
         therms=therms or 0,
         peak_kw=parse_amount(item.get("peak_kw")),
         cost=parse_amount(item.get("cost")) or 0,
+        electric_cost=parse_amount(item.get("electric_cost")),
+        gas_cost=parse_amount(item.get("gas_cost")),
         confidence=parse_confidence(item.get("confidence"), document_confidence),
         source_document_id=document_id,
         source_pages=[int(page) for page in pages if str(page).isdecimal()] if isinstance(pages, list) else [],

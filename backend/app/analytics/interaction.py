@@ -37,8 +37,8 @@ def remove_overlap(measures: list[MeasureSavings], analysis: AnalysisResults) ->
         uses = {use for end_use in measure.end_uses for use in END_USE_GROUPS.get(end_use, ("other",))}
         kwh = _take(measure.kwh, uses, electric, electric_left)
         therms = _take(measure.therms, uses, gas, gas_left)
-        before = cost_weight(measure.kwh, measure.therms)
-        share = cost_weight(kwh, therms) / before if before > 0 else 1.0
+        before = cost_weight(measure.kwh, measure.therms, analysis.electricGasPriceRatio)
+        share = cost_weight(kwh, therms, analysis.electricGasPriceRatio) / before if before > 0 else 1.0
         adjusted.append(MeasureSavings(measure.end_uses, kwh, therms, measure.usd * share))
     return adjusted
 
