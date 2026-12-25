@@ -8,6 +8,7 @@ from backend.app.ai_budget import AIBudget, AIBudgetReached
 from backend.app.db import PostgresDatabase, connect, init_db
 from backend.app.repository import AuditRepository
 from backend.app.storage import DocumentStorageService
+from backend.app.usage import DailyLimitReached, VisitorUsage
 from backend.tests.factories import make_building, make_readings, make_weather
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
@@ -80,6 +81,12 @@ class SqliteDatabaseTest(DatabaseTestCase):
         errors = self.run_in_threads([call] * 8)
         self.assertEqual([type(error) for error in errors], [AIBudgetReached] * 3)
         self.assertEqual(budget.spent_this_month(), 5)
+
+    def test_audits_at_the_same_time_keep_the_daily_limit(self) -> None:
+        usage = VisitorUsage(self.conn)
+        errors = self.run_in_threads([lambda: usage.record("audit_start", "8.8.8.8", 3)] * 8)
+        self.assertEqual([type(error) for error in errors], [DailyLimitReached] * 5)
+        self.assertEqual(usage.count("audit_start", "8.8.8.8"), 3)
 
     def test_lists_are_replaced_and_keep_their_order(self) -> None:
         audit_id, _, _ = self.repository.create_audit(make_building())
