@@ -39,7 +39,7 @@ export function AuditManagerWidget({ reportMarkdown, buildingAddress, sessionKey
   const widgetPlacement = useMemo(() => widgetPlacementFromEnv(), []);
   const usePromptOverride = useOverridePromptFromEnv();
   const [embedLoaded, setEmbedLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   const hasReportText = reportMarkdown.trim().length > 0;
@@ -57,8 +57,8 @@ export function AuditManagerWidget({ reportMarkdown, buildingAddress, sessionKey
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          const message = err instanceof Error ? err.message : String(err);
-          setLoadError(message);
+          console.error("The voice assistant did not load", err);
+          setLoadError(true);
         }
       });
     return () => {
@@ -84,46 +84,31 @@ export function AuditManagerWidget({ reportMarkdown, buildingAddress, sessionKey
     return buildAuditManagerOverridePrompt(reportMarkdown, { buildingAddress });
   }, [usePromptOverride, reportMarkdown, buildingAddress]);
 
+  // The assistant is optional. Without an agent there is nothing to show.
   if (!agentId) {
-    return (
-      <div className="rounded-[1.25rem] border border-white/50 bg-white/30 px-4 py-3 text-center text-xs leading-relaxed text-[var(--text-muted)]">
-        Add <span className="font-mono">NEXT_PUBLIC_ELEVENLABS_AGENT_ID</span> to enable the audit manager voice assistant.
-      </div>
-    );
+    return null;
   }
 
   return (
-    <div className="audit-manager-stack space-y-1">
-      <div className="flex flex-col items-center gap-2">
-        <h3 className="text-sm font-bold uppercase tracking-widest text-[var(--text-primary)]">
-          Audit Manager
-        </h3>
-        <p className="text-center text-xs leading-relaxed text-[var(--text-secondary)]">
-          Ask questions about this audit.
+    <section className="mt-8 print:hidden" aria-labelledby="assistant-title">
+      <h2 id="assistant-title" className="font-semibold">
+        Ask about this report
+      </h2>
+      <p className="mt-1 text-body">A voice assistant answers your questions.</p>
+      {loadError ? (
+        <p role="alert" className="mt-3 text-heat-text">
+          The assistant did not load. Refresh the page to try again.
         </p>
+      ) : (
         <button
+          type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className="btn-primary w-full mt-2"
+          disabled={!embedLoaded || !hasReportText}
+          aria-expanded={isOpen}
+          className="btn-secondary mt-3 w-full"
         >
-          {isOpen ? "Close Assistant" : "Start Chat"}
+          {isOpen ? "Close the assistant" : embedLoaded ? "Open the assistant" : "Loading"}
         </button>
-      </div>
-      {!hasReportText && (
-        <div className="rounded-[1.25rem] border border-[rgba(180,120,40,0.35)] bg-[rgba(180,120,40,0.08)] px-3 py-2 text-center text-xs leading-relaxed text-[var(--text-secondary)]">
-          No report markdown is in this session, so the assistant only receives a short placeholder. Complete an audit and
-          open this page from results, or use{" "}
-          <span className="font-mono">?demo=1</span> for sample text.
-        </div>
-      )}
-      {loadError && (
-        <div className="rounded-[1.25rem] border border-[rgba(160,40,40,0.25)] bg-[rgba(160,40,40,0.07)] px-3 py-2 text-center text-xs text-[var(--accent-red)]">
-          Could not load the voice widget: {loadError}
-        </div>
-      )}
-      {!embedLoaded && !loadError && (
-        <div className="rounded-[1.25rem] border border-white/50 bg-white/30 px-4 py-6 text-center text-xs text-[var(--text-muted)]">
-          Loading assistant…
-        </div>
       )}
       {embedLoaded && isOpen && (
         <AuditManagerWidgetRenderer
@@ -133,7 +118,7 @@ export function AuditManagerWidget({ reportMarkdown, buildingAddress, sessionKey
           dynamicVariablesJson={dynamicVariablesJson}
         />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -176,7 +161,7 @@ function AuditManagerWidgetRenderer({
   return (
     <div
       ref={convaiSlotRef}
-      className="fixed bottom-6 right-6 z-[9999] w-[380px] h-[600px] rounded-[1.5rem] shadow-2xl border border-black/10 dark:border-white/20 bg-white/95 dark:bg-black/95 backdrop-blur-xl overflow-hidden print:hidden animate-in slide-in-from-bottom-5 fade-in duration-300"
+      className="fixed bottom-4 right-4 z-50 h-[min(600px,calc(100dvh-2rem))] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-surface shadow-xl print:hidden"
     />
   );
 }

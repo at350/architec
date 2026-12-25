@@ -5,11 +5,11 @@ import hmac
 import json
 import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .db import SqliteDatabase
+from .db import Database
 from .schemas import (
     AnalysisResults,
     AuditReportArtifact,
@@ -29,8 +29,19 @@ from .schemas import (
 from .storage import DocumentStorageService
 
 
+# Longer than some missed heartbeats of the job queue.
+INTERRUPTED_AFTER = timedelta(seconds=90)
+INTERRUPTED_MESSAGE = "The server restarted and stopped this audit. Start the audit again."
+
+
 def now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def row_times(count: int) -> list[str]:
+    """Give each row of a list its own time, so that ORDER BY created_at returns the list in order."""
+    start = datetime.now(UTC)
+    return [(start + timedelta(microseconds=index)).isoformat(timespec="microseconds") for index in range(count)]
 
 
 def hash_access_token(token: str) -> str:
@@ -38,21 +49,11 @@ def hash_access_token(token: str) -> str:
 
 
 class AuditRepository:
-    def __init__(self, conn: SqliteDatabase, upload_dir: Path, storage_service: DocumentStorageService) -> None:
+    def __init__(self, conn: Database, upload_dir: Path, storage_service: DocumentStorageService) -> None:
         self.conn = conn
         self.upload_dir = upload_dir
         self.upload_dir.mkdir(parents=True, exist_ok=True)
         self.storage_service = storage_service
-
-    def _insert_many_json(self, table: str, key_name: str, audit_id: str, rows: list[dict[str, Any]], created_at: str) -> None:
-        self.conn.execute(f"DELETE FROM {table} WHERE audit_id = ?", (audit_id,))
-        for row in rows:
-            row_id = row.get(key_name) or str(uuid.uuid4())
-            self.conn.execute(
-                f"INSERT INTO {table} ({key_name}, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
-                (row_id, audit_id, json.dumps(row), created_at),
-            )
-        self.conn.commit()
 
     def create_audit(self, building: BuildingProfile) -> tuple[str, datetime, str]:
         audit_id = str(uuid.uuid4())
@@ -81,39 +82,6 @@ class AuditRepository:
         if row is None or not row["access_token_hash"]:
             return False
         return hmac.compare_digest(row["access_token_hash"], hash_access_token(token))
-
-    def save_document(self, audit_id: str, filename: str, mime_type: str, source_path: Path) -> UploadedDocument:
-        document_id = str(uuid.uuid4())
-        created_at = datetime.now(UTC)
-        stored = self.storage_service.store_bytes(
-            audit_id=audit_id,
-            document_id=document_id,
-            filename=filename,
-            mime_type=mime_type,
-            content=source_path.read_bytes(),
-        )
-        payload = {
-            "document_id": document_id,
-            "audit_id": audit_id,
-            "filename": filename,
-            "mime_type": mime_type,
-            "storage_path": str(stored.local_path),
-            "storage_provider": stored.storage_provider,
-            "storage_bucket": stored.storage_bucket,
-            "storage_object_path": stored.storage_object_path,
-            "upload_warnings": stored.warnings,
-            "created_at": created_at.isoformat(),
-        }
-        self.conn.execute(
-            """
-            INSERT INTO uploaded_document (
-              document_id, audit_id, filename, mime_type, storage_path, payload_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (document_id, audit_id, filename, mime_type, str(stored.local_path), json.dumps(payload), created_at.isoformat()),
-        )
-        self.conn.commit()
-        return UploadedDocument.model_validate(payload)
 
     def save_uploaded_bytes(self, audit_id: str, filename: str, mime_type: str, content: bytes) -> UploadedDocument:
         document_id = str(uuid.uuid4())
@@ -192,7 +160,24 @@ class AuditRepository:
         )
         self.conn.commit()
 
+    def keep_alive(self, audit_ids: list[str]) -> None:
+        """Record that this server still has these audits in its job queue."""
+        for audit_id in audit_ids:
+            self.conn.execute(
+                "UPDATE audit_run SET updated_at = ? WHERE audit_id = ? AND status IN ('pending', 'running')",
+                (now_iso(), audit_id),
+            )
+        self.conn.commit()
+
     def get_status(self, audit_id: str) -> AuditStatusResponse:
+        status = self._read_status(audit_id)
+        in_queue = status.status == "running" or status.stage == "queued"
+        if in_queue and datetime.now(UTC) - status.updated_at > INTERRUPTED_AFTER:
+            self.update_status(audit_id, status="failed", stage="failed", progress=100, error=INTERRUPTED_MESSAGE)
+            return self._read_status(audit_id)
+        return status
+
+    def _read_status(self, audit_id: str) -> AuditStatusResponse:
         row = self.conn.execute("SELECT * FROM audit_run WHERE audit_id = ?", (audit_id,)).fetchone()
         if row is None:
             raise KeyError(f"Unknown audit_id {audit_id}")
@@ -209,8 +194,7 @@ class AuditRepository:
 
     def save_raw_readings(self, audit_id: str, readings: list[OCRReading]) -> None:
         self.conn.execute("DELETE FROM utility_reading_raw WHERE audit_id = ?", (audit_id,))
-        created_at = now_iso()
-        for reading in readings:
+        for reading, created_at in zip(readings, row_times(len(readings))):
             reading_id = str(uuid.uuid4())
             self.conn.execute(
                 "INSERT INTO utility_reading_raw (reading_id, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
@@ -220,8 +204,7 @@ class AuditRepository:
 
     def save_normalized_readings(self, audit_id: str, readings: list[NormalizedUtilityReading]) -> None:
         self.conn.execute("DELETE FROM utility_reading_normalized WHERE audit_id = ?", (audit_id,))
-        created_at = now_iso()
-        for reading in readings:
+        for reading, created_at in zip(readings, row_times(len(readings))):
             reading_id = str(uuid.uuid4())
             self.conn.execute(
                 "INSERT INTO utility_reading_normalized (reading_id, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
@@ -238,8 +221,7 @@ class AuditRepository:
 
     def save_weather(self, audit_id: str, features: list[WeatherMonthFeature]) -> None:
         self.conn.execute("DELETE FROM weather_monthly_features WHERE audit_id = ?", (audit_id,))
-        created_at = now_iso()
-        for feature in features:
+        for feature, created_at in zip(features, row_times(len(features))):
             weather_id = str(uuid.uuid4())
             self.conn.execute(
                 "INSERT INTO weather_monthly_features (weather_id, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
@@ -272,8 +254,7 @@ class AuditRepository:
 
     def save_hypotheses(self, audit_id: str, hypotheses: list[DiagnosticHypothesis]) -> None:
         self.conn.execute("DELETE FROM diagnostic_hypothesis WHERE audit_id = ?", (audit_id,))
-        created_at = now_iso()
-        for hypothesis in hypotheses:
+        for hypothesis, created_at in zip(hypotheses, row_times(len(hypotheses))):
             self.conn.execute(
                 "INSERT INTO diagnostic_hypothesis (hypothesis_id, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
                 (hypothesis.hypothesis_id, audit_id, hypothesis.model_dump_json(), created_at),
@@ -282,8 +263,7 @@ class AuditRepository:
 
     def save_recommendations(self, audit_id: str, recommendations: list[ECMRecommendation]) -> None:
         self.conn.execute("DELETE FROM ecm_recommendation WHERE audit_id = ?", (audit_id,))
-        created_at = now_iso()
-        for recommendation in recommendations:
+        for recommendation, created_at in zip(recommendations, row_times(len(recommendations))):
             self.conn.execute(
                 "INSERT INTO ecm_recommendation (recommendation_id, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
                 (recommendation.recommendation_id, audit_id, recommendation.model_dump_json(), created_at),
@@ -292,8 +272,7 @@ class AuditRepository:
 
     def save_financials(self, audit_id: str, projections: list[FinancialProjection]) -> None:
         self.conn.execute("DELETE FROM financial_projection WHERE audit_id = ?", (audit_id,))
-        created_at = now_iso()
-        for projection in projections:
+        for projection, created_at in zip(projections, row_times(len(projections))):
             self.conn.execute(
                 "INSERT INTO financial_projection (projection_id, audit_id, payload_json, created_at) VALUES (?, ?, ?, ?)",
                 (str(uuid.uuid4()), audit_id, projection.model_dump_json(), created_at),
