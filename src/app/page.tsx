@@ -69,7 +69,7 @@ export default function Home() {
 
           <div className="grid gap-2 sm:gap-3 lg:col-span-5 lg:grid-rows-[1.25fr_1fr]">
             <div className="relative min-h-72 overflow-hidden rounded-[1.75rem] bg-[#1b0f3c] p-6 text-white sm:p-8">
-              <HeatGlass className="absolute inset-0" />
+              <HeatGlass top={0.56} className="absolute inset-0" />
               <h3 className="relative">
                 <span className="figure block text-[clamp(6rem,11vw,10rem)]">{timesTypical}×</span>
                 <span className="heading mt-3 block">the energy of a typical building</span>

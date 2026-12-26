@@ -8,7 +8,7 @@ import { compile, IRON, NOISE } from "@/lib/shader";
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 uSize;
-uniform float uTime, uRib;
+uniform float uTime, uRib, uTop;
 out vec4 result;
 
 ${NOISE}
@@ -26,7 +26,7 @@ void main() {
 
   float slow = uTime * .07;
   float drift = noise(vec2(p.x * 1.3 - slow, p.y * 1.1 + slow * 1.4)) * .62 + noise(vec2(p.x * 2.4 + slow * 1.2, p.y * 1.7 - slow) + 9.) * .38;
-  float heat = (1. - smoothstep(-.12, .84, p.y + (drift - .5) * .95));
+  float heat = (1. - smoothstep(-.12, uTop, p.y + (drift - .5) * uTop * 1.1));
   heat = pow(heat, 1.35) * .86;
 
   vec3 color = iron(heat);
@@ -37,8 +37,14 @@ void main() {
   result = vec4(color, 1.);
 }`;
 
+type Props = {
+  /** How far the heat goes up, as a part of the height. Keep it below the text. */
+  top?: number;
+  className?: string;
+};
+
 /** A moving background. With reduced motion, or without WebGL, it is a still picture. */
-export function HeatGlass({ className = "" }: { className?: string }) {
+export function HeatGlass({ top = 0.8, className = "" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -52,6 +58,7 @@ export function HeatGlass({ className = "" }: { className?: string }) {
       size: gl.getUniformLocation(program, "uSize"),
       time: gl.getUniformLocation(program, "uTime"),
       rib: gl.getUniformLocation(program, "uRib"),
+      top: gl.getUniformLocation(program, "uTop"),
     };
     let request = 0;
     let visible = false;
@@ -70,6 +77,7 @@ export function HeatGlass({ className = "" }: { className?: string }) {
       gl.uniform2f(at.size, width, height);
       gl.uniform1f(at.time, still ? 12 : 12 + now / 1000);
       gl.uniform1f(at.rib, Math.max(22, Math.min(46, width / 24)));
+      gl.uniform1f(at.top, top);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       canvas.style.opacity = "1";
     };
@@ -108,10 +116,10 @@ export function HeatGlass({ className = "" }: { className?: string }) {
       resizing.disconnect();
       canvas.removeEventListener("webglcontextlost", lost);
     };
-  }, []);
+  }, [top]);
 
   return (
-    <div className={`bg-linear-to-b from-[#1b0f3c] from-30% via-[#8f1a70] to-[#f2542a] ${className}`} aria-hidden>
+    <div className={`bg-linear-to-b from-[#1b0f3c] from-45% via-[#8f1a70] to-[#f2542a] ${className}`} aria-hidden>
       <canvas ref={canvasRef} className="h-full w-full opacity-0 transition-opacity duration-500" />
     </div>
   );
