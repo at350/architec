@@ -130,8 +130,8 @@ class AuditPipeline:
             self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
             if building.buildingType == "multifamily":
                 warnings.append(
-                    "The comparison data has no apartment buildings. The rank compares this building with "
-                    "commercial buildings of all types, so it is only an approximate value."
+                    "The typical value is the ENERGY STAR median of U.S. apartment buildings, for all climates together. "
+                    "The rank is approximate, because the survey of similar buildings has no apartment buildings."
                 )
             price_warning = unusual_price_warning(normalized)
             if price_warning:

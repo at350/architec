@@ -50,6 +50,16 @@ class PeerServiceTests(unittest.TestCase):
         self.assertEqual(ranks, sorted(ranks, reverse=True))
         self.assertGreater(ranks[0], ranks[-1])
 
+    def test_apartment_building_gets_the_energy_star_median(self):
+        building = make_building(buildingType="multifamily")
+        peer = self.service.assign(building, 59.6, "5A", source_eui=118.1)
+        self.assertEqual((peer.median_eui, peer.source_median_eui), (59.6, 118.1))
+        self.assertAlmostEqual(peer.percentile, 50, delta=2)
+        self.assertAlmostEqual(peer.source_percentile, 50, delta=2)
+        self.assertLess(peer.top_quartile_eui, peer.median_eui)
+        self.assertEqual(peer.archetype_label, "Apartment buildings")
+        self.assertGreater(self.service.assign(building, 40, "5A").percentile, self.service.assign(building, 90, "5A").percentile)
+
     def test_legacy_clusters_also_rank(self):
         legacy = PeerClusterService(DATA_DIR / "cbecs_clusters.json")
         low = legacy.assign(make_building(), 40, "5A")
@@ -74,7 +84,7 @@ class PeerServiceTests(unittest.TestCase):
 
     def test_building_use_for_each_type(self):
         expected = {
-            "office": [2], "university": [14], "lab": [4], "retail": [23, 24, 25], "multifamily": [],
+            "office": [2], "university": [14], "lab": [4], "retail": [23, 24, 25], "multifamily": [18],
             "hospital": [8, 16], "k12_school": [14], "warehouse": [5, 11], "other": [91],
         }
         for building_type, codes in expected.items():

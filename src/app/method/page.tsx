@@ -30,7 +30,7 @@ const SECTIONS = [
     paragraphs: [
       "The comparison uses about 6,300 buildings from the 2018 Commercial Buildings Energy Consumption Survey of the U.S. government.",
       "Buildings count more if they have the same use, climate and region as your building, and a similar size, age, number of floors, occupancy and operating hours.",
-      "The rank shows the share of these buildings that use more energy for each square foot. A rank of 80 means that your building uses less energy than 80% of them. The survey has no apartment buildings, so the rank of an apartment building is only approximate.",
+      "The rank shows the share of these buildings that use more energy for each square foot. A rank of 80 means that your building uses less energy than 80% of them. The survey has no apartment buildings. For these, the typical value is the ENERGY STAR median of U.S. apartment buildings, and the spread of hotels and dormitories in the survey gives an approximate rank.",
       "A second comparison includes the energy that is lost at power plants and in the grid. It uses the national factors of ENERGY STAR.",
     ],
   },
