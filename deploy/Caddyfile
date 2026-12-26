@@ -1,0 +1,9 @@
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	# 24 files of 10 MB, and some space for the form.
+	request_body {
+		max_size 260MB
+	}
+	reverse_proxy 127.0.0.1:3000
+}

@@ -1,0 +1,50 @@
+#cloud-config
+# Prepares a new Ubuntu 24.04 server for Architec. Paste this file into the "User data" field when
+# you make the server. Do not add keys here, because each program on the server can read this text.
+package_update: true
+package_upgrade: true
+packages: [docker.io, docker-compose-v2, git, ufw, unattended-upgrades]
+
+# The server has 1 GB of memory. The swap file prevents a stop during a short peak.
+swap:
+  filename: /swapfile
+  size: 2G
+
+write_files:
+  # Security updates restart the server at night when it is necessary.
+  - path: /etc/apt/apt.conf.d/52architec
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "09:30";
+  # Each night, the server gets the newest release.
+  - path: /etc/systemd/system/architec-update.service
+    content: |
+      [Unit]
+      Description=Start Architec or update it to the newest release
+      Requires=docker.service
+      After=docker.service network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=oneshot
+      WorkingDirectory=/opt/architec/deploy
+      ExecStart=/usr/bin/docker compose pull --quiet
+      ExecStart=/usr/bin/docker compose up --detach --wait --wait-timeout 180
+      ExecStart=/usr/bin/docker image prune --force
+  - path: /etc/systemd/system/architec-update.timer
+    content: |
+      [Unit]
+      Description=Update Architec each night
+      [Timer]
+      OnCalendar=*-*-* 09:00:00 UTC
+      [Install]
+      WantedBy=timers.target
+
+runcmd:
+  - ufw allow OpenSSH
+  - ufw allow 80/tcp
+  - ufw allow 443
+  - ufw --force enable
+  - git clone --depth 1 https://github.com/at350/architec.git /opt/architec
+  - install -m 600 /opt/architec/deploy/env.example /opt/architec/deploy/.env
+  - systemctl daemon-reload
+  - systemctl enable --now architec-update.timer
