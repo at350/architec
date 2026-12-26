@@ -4,7 +4,7 @@ Architec is a free energy audit tool for commercial buildings. Corrections, test
 
 ## Start
 
-Follow [Getting Started](README.md#getting-started). You can run the site and the backend without an API key. Without `GEMINI_API_KEY`, the backend reads only some PDF bills that contain text, and it writes the report from a template.
+Follow [Getting Started](README.md#getting-started). You can run the site and the backend without an API key. Without `ANTHROPIC_API_KEY`, the backend reads only some PDF bills that contain text, and it writes the report from a template.
 
 ## Where things are
 

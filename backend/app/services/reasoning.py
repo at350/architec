@@ -16,9 +16,9 @@ from ..analytics.upgrade_costs import (
     tuning_cost,
 )
 from ..config import settings
-from .gemini_client import generate_content, generation_config, response_text
-from .gemini_fixtures import load_response_text, save_recording
-from .gemini_io import log_gemini_event
+from .ai_log import log_ai_event
+from .ai_recordings import load_response_text, save_recording
+from .claude_client import ask_claude
 
 from ..schemas import (
     AnalysisResults,
@@ -40,6 +40,35 @@ SUMMER_MONTHS = {"06", "07", "08", "09"}
 MAX_TOTAL_SAVINGS_SHARE = 0.30
 # The longest useful life of the measures (new light fixtures). A measure with a longer payback never pays back.
 MAX_PAYBACK_YEARS = 20
+
+END_USES = ["heating", "cooling", "baseload", "demand", "ventilation", "lighting", "whole_building"]
+
+
+def _list_schema(name: str, properties: dict[str, object]) -> dict[str, object]:
+    """An object with one list. Each item has all of the properties."""
+    item = {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+    return {
+        "type": "object",
+        "properties": {name: {"type": "array", "items": item}},
+        "required": [name],
+        "additionalProperties": False,
+    }
+
+
+HYPOTHESES_SCHEMA = _list_schema(
+    "hypotheses",
+    {
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "confidence": {"type": "integer"},
+        "end_use": {"type": "string", "enum": END_USES},
+        "evidence_months": {"type": "array", "items": {"type": "string"}},
+        "signals": {"type": "array", "items": {"type": "string"}},
+    },
+)
+SELECTION_SCHEMA = _list_schema(
+    "selected", {"key": {"type": "string"}, "priority": {"type": "integer"}, "rationale": {"type": "string"}}
+)
 
 
 @dataclass(frozen=True)
@@ -83,8 +112,8 @@ class CandidateMeasure:
 
 
 class ReasoningService:
-    def __init__(self, gemini_api_key: str, model: str, budget: AIBudget | None = None) -> None:
-        self.gemini_api_key = gemini_api_key
+    def __init__(self, api_key: str, model: str, budget: AIBudget | None = None) -> None:
+        self.api_key = api_key
         self.budget = budget
         self.model = model
 
@@ -95,9 +124,9 @@ class ReasoningService:
         peer: PeerClusterAssignment,
         anomalies: list[ChangepointSignal],
     ) -> list[DiagnosticHypothesis]:
-        if self.gemini_api_key or not settings.prod:
+        if self.api_key or not settings.prod:
             try:
-                return self._diagnose_with_gemini(building, analysis, peer, anomalies)
+                return self._diagnose_with_ai(building, analysis, peer, anomalies)
             except Exception:
                 pass
         hypotheses = _deterministic_hypotheses(building, analysis, peer, anomalies)
@@ -113,9 +142,9 @@ class ReasoningService:
     ) -> tuple[list[ECMRecommendation], list[FinancialProjection]]:
         candidates = _build_candidate_measures(building, analysis, peer, hypotheses, anomalies)
         selected = None
-        if candidates and (self.gemini_api_key or not settings.prod):
+        if candidates and (self.api_key or not settings.prod):
             try:
-                selected = self._select_recommendations_with_gemini(building, analysis, peer, hypotheses, anomalies, candidates)
+                selected = self._select_recommendations_with_ai(building, analysis, peer, hypotheses, anomalies, candidates)
             except Exception:
                 selected = None
         recommendations = _limit_total_savings(
@@ -146,9 +175,9 @@ class ReasoningService:
         recommendations: list[ECMRecommendation],
         financials: list[FinancialProjection],
     ) -> AuditReportArtifact:
-        if self.gemini_api_key or not settings.prod:
+        if self.api_key or not settings.prod:
             try:
-                markdown = self._write_report_with_gemini(
+                markdown = self._write_report_with_ai(
                     building,
                     analysis,
                     peer,
@@ -162,7 +191,7 @@ class ReasoningService:
                     citations=[f"{hypothesis.title}: {', '.join(hypothesis.evidence_months)}" for hypothesis in hypotheses],
                     hypothesis_ids=[hypothesis.hypothesis_id for hypothesis in hypotheses],
                     recommendation_ids=[recommendation.recommendation_id for recommendation in recommendations],
-                    provider="gemini",
+                    provider="claude",
                 )
             except Exception:
                 pass
@@ -176,7 +205,7 @@ class ReasoningService:
             provider="deterministic",
         )
 
-    def _diagnose_with_gemini(
+    def _diagnose_with_ai(
         self,
         building: BuildingProfile,
         analysis: AnalysisResults,
@@ -191,33 +220,18 @@ Rules:
 - Use only the supplied numbers. Do not invent values.
 - Peer percentile is an efficiency rank: a higher percentile means the building uses LESS energy than more of its peers.
 - Focus on causal building-performance insights, not generic advice.
-- Each hypothesis must map to one of these end_use values: heating, cooling, baseload, demand, ventilation, lighting, whole_building.
 - Confidence must be an integer from 1 to 5.
 - evidence_months must contain one or more explicit YYYY-MM months from the context when possible.
 - signals should name the statistical drivers used.
-
-Return strict JSON with this shape:
-{{
-  "hypotheses": [
-    {{
-      "title": "string",
-      "description": "string",
-      "confidence": 4,
-      "end_use": "heating",
-      "evidence_months": ["2025-01"],
-      "signals": ["peer_percentile", "gas_seasonality"]
-    }}
-  ]
-}}
 
 Structured context:
 {json.dumps(context, indent=2)}
 """.strip()
 
-        payload = self._generate_json(prompt, operation="reasoning.diagnose")
+        payload = self._generate_json(prompt, operation="reasoning.diagnose", schema=HYPOTHESES_SCHEMA)
         rows = payload.get("hypotheses", [])
         if not isinstance(rows, list) or not rows:
-            raise RuntimeError("Gemini diagnostic response did not contain hypotheses")
+            raise RuntimeError("AI diagnostic response did not contain hypotheses")
 
         hypotheses: list[DiagnosticHypothesis] = []
         for row in rows[:5]:
@@ -235,10 +249,10 @@ Structured context:
                 )
             )
         if not hypotheses:
-            raise RuntimeError("Gemini diagnostic response parsed no hypotheses")
+            raise RuntimeError("AI diagnostic response parsed no hypotheses")
         return sorted(hypotheses, key=lambda hypothesis: (-hypothesis.confidence, hypothesis.title))
 
-    def _select_recommendations_with_gemini(
+    def _select_recommendations_with_ai(
         self,
         building: BuildingProfile,
         analysis: AnalysisResults,
@@ -256,18 +270,8 @@ Rules:
 - Select 3 or 4 measures that complement each other.
 - Prioritize measures whose deterministic economics and statistical basis are believable for this building.
 - Favor diverse measures across different end uses.
+- priority 1 is the most important measure.
 - rationale should explain why the selected measure fits the observed statistics.
-
-Return strict JSON with this shape:
-{{
-  "selected": [
-    {{
-      "key": "demand_management",
-      "priority": 1,
-      "rationale": "string"
-    }}
-  ]
-}}
 
 Structured audit context:
 {json.dumps(context, indent=2)}
@@ -279,10 +283,10 @@ Candidate catalog:
 {json.dumps([_candidate_for_prompt(candidate) for candidate in candidates], indent=2)}
 """.strip()
 
-        payload = self._generate_json(prompt, operation="reasoning.select_recommendations")
+        payload = self._generate_json(prompt, operation="reasoning.select_recommendations", schema=SELECTION_SCHEMA)
         selected = payload.get("selected", [])
         if not isinstance(selected, list) or not selected:
-            raise RuntimeError("Gemini recommendation selection response did not contain selected measures")
+            raise RuntimeError("AI recommendation selection response did not contain selected measures")
         cleaned = []
         for item in selected[:4]:
             if not isinstance(item, dict):
@@ -295,10 +299,10 @@ Candidate catalog:
                 }
             )
         if not cleaned:
-            raise RuntimeError("Gemini recommendation selection response parsed no measures")
+            raise RuntimeError("AI recommendation selection response parsed no measures")
         return cleaned
 
-    def _write_report_with_gemini(
+    def _write_report_with_ai(
         self,
         building: BuildingProfile,
         analysis: AnalysisResults,
@@ -339,6 +343,7 @@ Rules:
   4. Prioritized Measures
   5. Financial Summary
   6. Next Steps
+- Return only the report, without text before or after it.
 
 Structured context:
 {json.dumps(context, indent=2)}
@@ -346,48 +351,19 @@ Structured context:
 
         return self._generate_text(prompt, operation="reasoning.write_report")
 
-    def _generate_json(self, prompt: str, *, operation: str) -> dict[str, object]:
-        payload = self._request_gemini(
-            prompt,
-            operation=operation,
-            generation_config=generation_config(json_answer=True),
-        )
-        try:
-            parsed_obj = json.loads(payload)
-        except json.JSONDecodeError as exc:
-            log_gemini_event(
-                operation,
-                "response_json_invalid",
-                model=self.model,
-                text_preview=payload[:800],
-            )
-            raise RuntimeError(f"Failed to parse Gemini JSON response: {payload[:300]}") from exc
-        if isinstance(parsed_obj, dict):
-            log_gemini_event(
-                operation,
-                "response_parsed",
-                model=self.model,
-                top_level_keys=list(parsed_obj.keys()),
-            )
-        return parsed_obj
+    def _generate_json(self, prompt: str, *, operation: str, schema: dict[str, object]) -> dict[str, object]:
+        parsed = json.loads(self._request_ai(prompt, operation=operation, schema=schema))
+        if not isinstance(parsed, dict):
+            raise RuntimeError("The AI answer is not a JSON object")
+        return parsed
 
     def _generate_text(self, prompt: str, *, operation: str) -> str:
-        return self._request_gemini(
-            prompt,
-            operation=operation,
-            generation_config=generation_config(json_answer=False),
-        )
+        return self._request_ai(prompt, operation=operation)
 
-    def _request_gemini(
-        self,
-        prompt: str,
-        *,
-        operation: str,
-        generation_config: dict[str, object],
-    ) -> str:
+    def _request_ai(self, prompt: str, *, operation: str, schema: dict[str, object] | None = None) -> str:
         if not settings.prod:
             text = load_response_text(operation)
-            log_gemini_event(
+            log_ai_event(
                 operation,
                 "playback",
                 model=self.model,
@@ -395,48 +371,32 @@ Structured context:
             )
             return text
 
-        log_gemini_event(
+        log_ai_event(
             operation,
             "request",
             model=self.model,
             prompt_chars=len(prompt),
             prompt_preview=prompt[:1200],
-            generation_config=generation_config,
         )
-        payload = {
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": generation_config,
-        }
-        parsed = generate_content(
-            api_key=self.gemini_api_key, model=self.model, operation=operation, payload=payload, budget=self.budget
+        text = ask_claude(
+            api_key=self.api_key,
+            model=self.model,
+            operation=operation,
+            content=prompt,
+            schema=schema,
+            budget=self.budget,
         )
-        try:
-            text = response_text(parsed)
-        except RuntimeError:
-            log_gemini_event(
-                operation,
-                "response_unexpected_shape",
-                model=self.model,
-                top_level_keys=list(parsed.keys()) if isinstance(parsed, dict) else None,
-                payload_preview=json.dumps(parsed, default=str)[:2000],
-            )
-            raise
-        log_gemini_event(
+        log_ai_event(
             operation,
             "response_raw",
             model=self.model,
-            usage_metadata=parsed.get("usageMetadata"),
             response_text_chars=len(text),
             response_text_preview=text[:2000],
         )
         save_recording(
             operation,
             model=self.model,
-            request_summary={
-                "prompt_chars": len(prompt),
-                "prompt": prompt,
-                "generation_config": generation_config,
-            },
+            request_summary={"prompt_chars": len(prompt), "prompt": prompt},
             response_text=text,
         )
         return text

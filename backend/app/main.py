@@ -73,9 +73,9 @@ ai_budget = AIBudget(
 )
 pipeline = AuditPipeline(
     repository=repository,
-    ocr_service=OCRService(settings.gemini_api_key, settings.ocr_model, ai_budget),
+    ocr_service=OCRService(settings.anthropic_api_key, settings.ocr_model, ai_budget),
     weather_service=WeatherService(settings.noaa_api_token),
-    reasoning_service=ReasoningService(settings.gemini_api_key, settings.reasoning_model, ai_budget),
+    reasoning_service=ReasoningService(settings.anthropic_api_key, settings.reasoning_model, ai_budget),
     peer_service=PeerClusterService(peer_data_path),
 )
 

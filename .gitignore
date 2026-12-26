@@ -52,6 +52,7 @@ __pycache__/
 next-env.d.ts
 
 # mock data and recordings
+/ai_recordings/
 /gemini_recordings/
 /weather_recordings/
 /backend/data/*.csv

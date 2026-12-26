@@ -55,7 +55,7 @@ HIGHEST_USUAL_EUI = 460.0
 
 HOURS_PER_MONTH = 730
 
-# For all audits together. More requests at the same time can reach the request limit of Gemini.
+# For all audits together. More requests at the same time can reach the request limit of Claude.
 MAX_BILLS_AT_THE_SAME_TIME = 4
 
 
