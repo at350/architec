@@ -8,7 +8,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = BACKEND_ROOT / "data"
-UPLOAD_DIR = DATA_DIR / "uploads"
 
 
 def _load_dotenv_file(path: Path) -> None:
@@ -60,8 +59,8 @@ class Settings:
     # A Postgres URL. Empty means the SQLite file at database_path.
     database_url: str = os.getenv("DATABASE_URL", "")
     # The old product name stays in the file name, so that local audits stay available.
-    database_path: Path = DATA_DIR / "auditai.db"
-    upload_dir: Path = UPLOAD_DIR
+    database_path: Path = Path(os.getenv("ARCHITEC_STORAGE_DIR") or DATA_DIR) / "auditai.db"
+    upload_dir: Path = Path(os.getenv("ARCHITEC_STORAGE_DIR") or DATA_DIR) / "uploads"
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     # The site makes no more AI calls when their cost in a calendar month reaches this limit.
     monthly_ai_limit_usd: float = float(os.getenv("ARCHITEC_MONTHLY_AI_LIMIT_USD", "50"))

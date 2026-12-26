@@ -87,6 +87,8 @@ To limit misuse, the backend records the IP address of a visitor who makes or st
 
 ### Public site
 
+[deploy/README.md](deploy/README.md) shows how to put the site on one small server. For a different host:
+
 - Set `SITE_URL` before the build. The preview images of shared links use it.
 - Set `DATABASE_URL` if the host deletes local files at each release.
 - Put the website behind a proxy that sets `X-Forwarded-For`, or name a different header in `VISITOR_IP_HEADER`. The daily limits for each visitor use this address.
