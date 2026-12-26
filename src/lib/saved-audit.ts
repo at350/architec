@@ -52,6 +52,12 @@ export function forgetRunningAudit(storage: Pick<Storage, "removeItem"> | null =
   storage?.removeItem(RUNNING_KEY);
 }
 
+/** True while the audit that this browser opened last calculates again with corrected numbers. */
+export function isSavedAuditRunning(storage: Pick<Storage, "getItem"> | null = getStorage()): boolean {
+  const auditId = getRunningAuditId(storage);
+  return auditId !== null && auditId === storage?.getItem(STORAGE_KEY);
+}
+
 /** Get the results of the audit that this browser opened last. */
 export async function loadSavedAudit(
   storage: Pick<Storage, "getItem" | "removeItem"> | null = getStorage(),

@@ -16,7 +16,7 @@ from .analytics.annual import (
     missing_calendar_months,
 )
 from .analytics.anomaly import detect_anomalies
-from .analytics.costs import electric_gas_price_ratio, fill_missing_costs, fuel_costs
+from .analytics.costs import electric_gas_price_ratio, fill_missing_costs, fuel_costs, unusual_price_warning
 from .analytics.emissions import electricity_tons, fuel_tons, nearest_grid_region
 from .analytics.fuels import fuel_mix, is_delivery, spread_deliveries
 from .analytics.peer import PeerClusterService
@@ -28,6 +28,7 @@ from .analytics.prism import (
     fit_prism_series,
 )
 from .analytics.source_energy import source_kbtu
+from .months import readable_months
 from .repository import AuditRepository
 from .schemas import (
     AnalysisResults,
@@ -121,12 +122,20 @@ class AuditPipeline:
             anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
             annual = build_annual_months(normalized, weather, anomaly_months, electric_gas_price_ratio(normalized))
+            if all(reading.kwh <= 0 for reading in normalized):
+                warnings.append(
+                    "The bills show no electricity. If the building uses electricity, the energy use, the cost and the "
+                    "rank are not correct. Add the electricity bills."
+                )
             self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
             if building.buildingType == "multifamily":
                 warnings.append(
                     "The comparison data has no apartment buildings. The rank compares this building with "
                     "commercial buildings of all types, so it is only an approximate value."
                 )
+            price_warning = unusual_price_warning(normalized)
+            if price_warning:
+                warnings.append(price_warning)
             mix = fuel_mix(normalized)
             peer = self.peer_service.assign(
                 building,
@@ -295,7 +304,7 @@ class AuditPipeline:
         readings = [reading for reading in readings if reading.kwh > 0 or reading.therms > 0]
         empty_months = sorted(set(without_energy) - {reading.month for reading in readings})
         if empty_months and readings:
-            warnings.append(f"The bills for {', '.join(empty_months)} show no energy use. The results do not include them.")
+            warnings.append(f"The bills for {readable_months(empty_months)} show no energy use. The results do not include them.")
         for reading in fill_missing_costs(readings, warnings):
             by_month.setdefault(reading.month, []).append(
                 NormalizedUtilityReading(
@@ -358,7 +367,10 @@ class AuditPipeline:
             billed = 12 - len(missing)
             message = f"The bills cover {billed} of 12 calendar months. The yearly results include estimates for the other months."
             if billed < MIN_MONTHS_FOR_WEATHER_MODEL:
-                message += " With so few months, the results are not reliable. Upload more bills."
+                message += (
+                    " With so few months, the results are not reliable, and the audit cannot separate heating, cooling "
+                    "and constant use. Upload more bills."
+                )
             warnings.append(message)
         gas = "fuel" if any(reading.other_fuels for reading in readings) else "gas"
         for fuel, months in (
@@ -366,7 +378,7 @@ class AuditPipeline:
             (gas, [reading.month for reading in readings if reading.therms <= 0]),
         ):
             if months and len(months) < len(readings):
-                warnings.append(f"The bills show no {fuel} use for {', '.join(months)}. Make sure that no bill is missing.")
+                warnings.append(f"The bills show no {fuel} use for {readable_months(months)}. Make sure that no bill is missing.")
 
     def _add_energy_intensity_warning(self, site_eui: float, warnings: list[str]) -> None:
         if LOWEST_USUAL_EUI <= site_eui <= HIGHEST_USUAL_EUI:

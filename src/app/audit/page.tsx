@@ -62,6 +62,8 @@ type LocationSuggestion = {
   center: [number, number];
 };
 
+const SEARCH_FAILED = "The address search did not answer. Check your internet connection, then try again.";
+
 const stageToIndex: Record<AuditStatus["stage"], number> = {
   created: 0,
   queued: 0,
@@ -82,7 +84,7 @@ export default function AuditWizard() {
   const { startAddress, setStartAddress, buildingInfo, setBuildingInfo, setAuditId, setAuditResults } = useAudit();
 
   const [activeStep, setActiveStep] = useState(0);
-  const [addressSearch, setAddressSearch] = useState(startAddress);
+  const [addressSearch, setAddressSearch] = useState(startAddress || buildingInfo.address);
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(startAddress !== "");
   const [locationError, setLocationError] = useState("");
@@ -101,7 +103,7 @@ export default function AuditWizard() {
   const isOpenRef = useRef(false);
   const hasStartedRef = useRef(false);
   const [showStepError, setShowStepError] = useState(false);
-  const skipNextAutocompleteRef = useRef(startAddress !== "");
+  const skipNextAutocompleteRef = useRef(addressSearch !== "");
   const cancelAutocompleteRef = useRef<() => void>(() => {});
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
@@ -114,10 +116,11 @@ export default function AuditWizard() {
       signal,
       cache: "no-store",
     });
-    const data = await response.json();
+    // A proxy can answer with an HTML error page.
+    const data = await response.json().catch(() => null);
 
-    if (!response.ok) {
-      throw new Error(data.error || "Location search failed");
+    if (!response.ok || data === null) {
+      throw new VisitorError(data?.error || SEARCH_FAILED);
     }
 
     return (data.features ?? []) as LocationSuggestion[];
@@ -197,7 +200,7 @@ export default function AuditWizard() {
           : "No address found. Type the street number, the street, and the city.",
       );
     } catch (error) {
-      setLocationError(error instanceof Error ? error.message : "Location search failed");
+      setLocationError(error instanceof VisitorError ? error.message : SEARCH_FAILED);
     } finally {
       setIsSearchingLocation(false);
     }
@@ -233,6 +236,10 @@ export default function AuditWizard() {
     } catch (error) {
       if (error instanceof VisitorError && error.temporary) {
         setLostAuditId(auditId);
+        return;
+      }
+      // The visitor went to a different page. The message shows when they come back.
+      if (!isOpenRef.current) {
         return;
       }
       forgetRunningAudit();
@@ -444,6 +451,10 @@ export default function AuditWizard() {
                   onChange={(event) => {
                     skipNextAutocompleteRef.current = false;
                     setAddressSearch(event.target.value);
+                    if (buildingInfo.address) {
+                      // The text no longer names the selected building, so the audit must not use that building.
+                      setBuildingInfo({ address: "", lat: 0, lng: 0 });
+                    }
                     if (event.target.value.trim().length < 3) {
                       setLocationSuggestions([]);
                       setIsSearchingLocation(false);
@@ -678,7 +689,15 @@ export default function AuditWizard() {
               </fieldset>
               {billSource === "files" ? (
                 <>
-                  <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
+                  <FileUpload
+                    files={files}
+                    onFilesChange={(changed) => {
+                      setFiles(changed);
+                      // The message was about the files from before.
+                      setAnalysisError("");
+                    }}
+                    maxFiles={24}
+                  />
                   <p className="mt-7 max-w-xl text-body">
                     Architec uses your bills only for this audit. They are not used to train public models.
                   </p>
