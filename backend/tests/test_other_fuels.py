@@ -96,7 +96,7 @@ class OtherFuelTests(unittest.TestCase):
         self.assertAlmostEqual(bills[2].cost, 9.2 * 17.96, delta=0.1)
         self.assertAlmostEqual(bills[3].cost, 11.94 * 14.11, delta=0.1)
         self.assertEqual(len(warnings), 3)
-        self.assertIn("fuel oil bills for 2025-01. The cost is an estimate", warnings[0])
+        self.assertIn("fuel oil bills for January 2025. The cost is an estimate", warnings[0])
         self.assertIn("2018 (U.S. Energy Information Administration)", warnings[2])
 
     def test_missing_cost_uses_the_price_on_the_other_bills_of_the_same_fuel(self):

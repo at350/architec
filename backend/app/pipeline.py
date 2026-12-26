@@ -28,6 +28,7 @@ from .analytics.prism import (
     fit_prism_series,
 )
 from .analytics.source_energy import source_kbtu
+from .months import readable_months
 from .repository import AuditRepository
 from .schemas import (
     AnalysisResults,
@@ -295,7 +296,7 @@ class AuditPipeline:
         readings = [reading for reading in readings if reading.kwh > 0 or reading.therms > 0]
         empty_months = sorted(set(without_energy) - {reading.month for reading in readings})
         if empty_months and readings:
-            warnings.append(f"The bills for {', '.join(empty_months)} show no energy use. The results do not include them.")
+            warnings.append(f"The bills for {readable_months(empty_months)} show no energy use. The results do not include them.")
         for reading in fill_missing_costs(readings, warnings):
             by_month.setdefault(reading.month, []).append(
                 NormalizedUtilityReading(
@@ -369,7 +370,7 @@ class AuditPipeline:
             (gas, [reading.month for reading in readings if reading.therms <= 0]),
         ):
             if months and len(months) < len(readings):
-                warnings.append(f"The bills show no {fuel} use for {', '.join(months)}. Make sure that no bill is missing.")
+                warnings.append(f"The bills show no {fuel} use for {readable_months(months)}. Make sure that no bill is missing.")
 
     def _add_energy_intensity_warning(self, site_eui: float, warnings: list[str]) -> None:
         if LOWEST_USUAL_EUI <= site_eui <= HIGHEST_USUAL_EUI:

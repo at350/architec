@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Iterable, TypeVar
 
 from ..schemas import NormalizedUtilityReading, OCRReading
+from ..months import readable_months
 from .annual import ELECTRIC_COST_WEIGHT, cost_weight
 from .prism import KWH_TO_KBTU, THERMS_TO_KBTU
 
@@ -89,12 +90,12 @@ def fill_missing_costs(readings: list[Reading], warnings: list[str]) -> list[Rea
     for months, source in ((own_prices, "the prices on your other bills"), (average_prices, "U.S. average energy prices")):
         if months:
             warnings.append(
-                f"No cost was found on the bills for {', '.join(sorted(months))}. The audit uses an estimate from {source}."
+                f"No cost was found on the bills for {readable_months(sorted(months))}. The audit uses an estimate from {source}."
             )
     for fuel in sorted(published_fuels):
         months = sorted({reading.month for reading in missing if fuel in reading.other_fuels})
         warnings.append(
-            f"No cost was found on the {FUEL_NAMES[fuel]} bills for {', '.join(months)}. The cost is an estimate from the "
+            f"No cost was found on the {FUEL_NAMES[fuel]} bills for {readable_months(months)}. The cost is an estimate from the "
             f"U.S. average price for commercial buildings in {PUBLISHED_PRICE_YEARS[fuel]} (U.S. Energy Information Administration)."
         )
     return [
