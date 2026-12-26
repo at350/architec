@@ -6,7 +6,7 @@ The results are estimates. They help an owner to decide what to examine first. T
 
 ## What it does
 
-- **Reads the bills**: Gets the energy use, peak demand and cost of each month from PDF files and photos, with Google Gemini. It reads electricity, gas, fuel oil, propane and steam bills. Owners can also type and correct the numbers.
+- **Reads the bills**: Gets the energy use, peak demand and cost of each month from PDF files and photos, with Claude. It reads electricity, gas, fuel oil, propane and steam bills. Owners can also type and correct the numbers.
 - **Removes the effect of the weather**: Separates heating, cooling and constant use, with a regression model and local weather data from NOAA.
 - **Compares the building**: Uses data from the United States survey of commercial buildings (CBECS 2018).
 - **Finds unusual months**: Marks months that the weather does not explain.
@@ -20,7 +20,7 @@ The results are estimates. They help an owner to decide what to examine first. T
 | --- | --- |
 | Website | Next.js 16, React, Tailwind CSS |
 | Backend | FastAPI (Python), with SQLite or Postgres |
-| Bill reading and report text | Google Gemini 3.8 Flash |
+| Bill reading and report text | Claude Opus 5.6, from Anthropic |
 | Maps and 3D | MapLibre and Three.js, with free map data from [OpenFreeMap](https://openfreemap.org) |
 | Voice assistant | ElevenLabs |
 
@@ -82,6 +82,8 @@ To change the code, use the steps below. They show each change immediately.
 An audit needs no account. The browser that starts an audit gets a private access cookie, and only that browser can open the audit or its bills. The cookie lasts 30 days.
 
 The backend deletes each audit and its bills 30 days after the start of the audit. It looks for old audits when it starts, and then each hour. `ARCHITEC_KEEP_AUDITS_DAYS` changes the number of days, and `0` keeps all audits.
+
+If `ANTHROPIC_API_KEY` is set, the backend sends the bills that it cannot read directly, and the building data, to the Claude API of Anthropic. With the default model, Anthropic [keeps this data for 30 days](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention).
 
 To limit misuse, the backend records the IP address of a visitor who makes or starts an audit. It deletes addresses that are older than 24 hours when the next audit starts.
 

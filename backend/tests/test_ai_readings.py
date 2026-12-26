@@ -76,7 +76,7 @@ class AIReadingTests(unittest.TestCase):
         ):
             settings.prod = False
             result = OCRService("", "").extract(document)
-        self.assertEqual((result.provider, result.overall_confidence), ("gemini", 0.9))
+        self.assertEqual((result.provider, result.overall_confidence), ("claude", 0.9))
         self.assertEqual((result.readings[0].month, result.readings[0].confidence), ("2025-12", 0.9))
 
 

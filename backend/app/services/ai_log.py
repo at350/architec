@@ -5,11 +5,11 @@ import logging
 import os
 from typing import Any
 
-_logger = logging.getLogger("architec.gemini")
+_logger = logging.getLogger("architec.ai")
 
 
-def log_gemini_enabled() -> bool:
-    return os.getenv("ARCHITEC_LOG_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
+def log_ai_enabled() -> bool:
+    return os.getenv("ARCHITEC_LOG_AI", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _jsonable(value: Any) -> Any:
@@ -22,8 +22,8 @@ def _jsonable(value: Any) -> Any:
     return str(value)
 
 
-def log_gemini_event(operation: str, phase: str, **fields: Any) -> None:
-    if not log_gemini_enabled():
+def log_ai_event(operation: str, phase: str, **fields: Any) -> None:
+    if not log_ai_enabled():
         return
     payload = _jsonable({"operation": operation, "phase": phase, **fields})
     line = json.dumps(payload, default=str)

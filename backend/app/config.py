@@ -62,19 +62,18 @@ class Settings:
     # The old product name stays in the file name, so that local audits stay available.
     database_path: Path = DATA_DIR / "auditai.db"
     upload_dir: Path = UPLOAD_DIR
-    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     # The site makes no more AI calls when their cost in a calendar month reaches this limit.
     monthly_ai_limit_usd: float = float(os.getenv("ARCHITEC_MONTHLY_AI_LIMIT_USD", "50"))
-    # Price of gemini-3.8-flash from 1 January 2027. Before that date, Google charges half.
-    ai_input_usd_per_million: float = float(os.getenv("ARCHITEC_AI_INPUT_USD_PER_MILLION", "1.50"))
-    ai_output_usd_per_million: float = float(os.getenv("ARCHITEC_AI_OUTPUT_USD_PER_MILLION", "7.50"))
+    # Price of claude-opus-5-6: https://platform.claude.com/docs/en/about-claude/pricing
+    ai_input_usd_per_million: float = float(os.getenv("ARCHITEC_AI_INPUT_USD_PER_MILLION", "4"))
+    ai_output_usd_per_million: float = float(os.getenv("ARCHITEC_AI_OUTPUT_USD_PER_MILLION", "20"))
     noaa_api_token: str = os.getenv("NOAA_API_TOKEN", "")
     supabase_url: str = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     supabase_storage_bucket: str = os.getenv("SUPABASE_STORAGE_BUCKET", "audit-documents")
-    # Use exact model names. A "-latest" name can change its model and price without a release.
-    ocr_model: str = os.getenv("ARCHITEC_OCR_MODEL", "gemini-3.8-flash")
-    reasoning_model: str = os.getenv("ARCHITEC_REASONING_MODEL", "gemini-3.8-flash")
+    ocr_model: str = os.getenv("ARCHITEC_OCR_MODEL", "claude-opus-5-6")
+    reasoning_model: str = os.getenv("ARCHITEC_REASONING_MODEL", "claude-opus-5-6")
     max_workers: int = int(os.getenv("ARCHITEC_MAX_WORKERS", "2"))
     log_level: str = os.getenv("ARCHITEC_LOG_LEVEL", "INFO").upper()
     # The access cookie of the visitor lasts for the same time (src/lib/audit-access.ts). 0 keeps all audits.

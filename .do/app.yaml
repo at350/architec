@@ -49,7 +49,7 @@ services:
       - key: DATABASE_URL
         value: ${architec-db.DATABASE_URL}
         scope: RUN_TIME
-      - key: GEMINI_API_KEY
+      - key: ANTHROPIC_API_KEY
         type: SECRET
         scope: RUN_TIME
       - key: NOAA_API_TOKEN
