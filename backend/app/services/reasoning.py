@@ -15,6 +15,7 @@ from ..analytics.upgrade_costs import (
     plug_control_cost,
     tuning_cost,
 )
+from ..analytics.upgrade_savings import MAX_VENTILATION_SHARE, SAVINGS_SOURCES, lighting_savings, ventilation_savings
 from ..config import settings
 from ..months import readable_month, readable_months
 from .ai_log import log_ai_event
@@ -41,6 +42,9 @@ SUMMER_MONTHS = {"06", "07", "08", "09"}
 MAX_TOTAL_SAVINGS_SHARE = 0.30
 # The longest useful life of the measures (new light fixtures). A measure with a longer payback never pays back.
 MAX_PAYBACK_YEARS = 20
+
+# Each unit of these systems heats and cools its own area. There is no boiler, and no pipes with steam or hot water.
+SYSTEMS_WITHOUT_PLANT = {"packaged_rtu", "split", "vrf"}
 
 BUILDING_TYPE_NAMES = {
     "university": "college or university",
@@ -538,6 +542,8 @@ def _build_candidate_measures(
         _lighting_candidate(building, analysis, inputs),
         _plug_process_candidate(building, analysis, inputs),
     ]
+    excluded = _measures_without_equipment(building, analysis)
+    candidates = [candidate for candidate in candidates if candidate.key not in excluded]
 
     hypothesis_end_uses = {hypothesis.end_use for hypothesis in hypotheses}
     boosted: list[CandidateMeasure] = []
@@ -571,6 +577,22 @@ def _build_candidate_measures(
         limit = max(MAX_PAYBACK_YEARS, shortest)
         boosted = [candidate for candidate in boosted if _payback_years(candidate) <= limit]
     return sorted(boosted, key=lambda candidate: (-candidate.score, -candidate.estimated_savings_usd, candidate.title))
+
+
+def _has_central_plant(building: BuildingProfile) -> bool:
+    """Tell if a boiler or a chiller can supply the building. An unknown system can have one."""
+    return building.hvacType not in SYSTEMS_WITHOUT_PLANT
+
+
+def _measures_without_equipment(building: BuildingProfile, analysis: AnalysisResults) -> set[str]:
+    """Measures for equipment that this heating and cooling system does not have."""
+    excluded = set()
+    if not _has_central_plant(building) and not (analysis.fuelMix or {}).get("steam"):
+        excluded.add("steam_distribution")
+    if building.hvacType == "split":
+        # Split systems move only indoor air, so there is no outside air to control.
+        excluded.add("ventilation_scheduling")
+    return excluded
 
 
 def _materialize_recommendations(
@@ -745,16 +767,8 @@ def _retro_commissioning_candidate(building: BuildingProfile, analysis: Analysis
 
 
 def _ventilation_scheduling_candidate(building: BuildingProfile, analysis: AnalysisResults, inputs: RecommendationModelInputs) -> CandidateMeasure:
-    electric_frac = _clamp(0.01 + 0.05 * inputs.baseload_share + 0.04 * inputs.occupancy_factor + 0.03 * inputs.hours_factor, 0.01, 0.09)
-    gas_frac = _clamp(0.005 + 0.06 * inputs.heating_share + 0.04 * inputs.occupancy_factor, 0.005, 0.08)
-    savings_kwh = round(analysis.totalElectricity * electric_frac)
-    savings_therms = round(analysis.totalGas * gas_frac)
-    savings_usd = (savings_kwh * inputs.electric_rate) + (savings_therms * inputs.gas_rate)
-    savings_kwh, savings_therms, savings_usd = _apply_savings_cap(
-        savings_kwh,
-        savings_therms,
-        savings_usd,
-        max(90000.0, inputs.annual_savings_opportunity * 0.24),
+    savings_kwh, savings_therms, savings_usd = _savings_from_shares(
+        ventilation_savings(building), analysis, inputs, MAX_VENTILATION_SHARE
     )
     cost_range = tuning_cost("ventilation_scheduling", building.squareFeet)
     score = _clamp(0.30 * inputs.baseload_share + 0.25 * inputs.occupancy_factor + 0.20 * inputs.hours_factor + 0.15 * inputs.peer_gap_factor + 0.10 * inputs.institutional_factor, 0.0, 1.0)
@@ -766,8 +780,8 @@ def _ventilation_scheduling_candidate(building: BuildingProfile, analysis: Analy
         dependencies=["Occupancy schedule review", "Airside controls verification"],
         score=score,
         rationale=(
-            f"Ventilation optimization is based on {_baseload_text(analysis)}, an occupancy of {building.occupancy}%, "
-            f"and {building.operatingHours} operating hours each week."
+            f"From similar simulated buildings, ventilation control can save {_share_text(savings_kwh, savings_therms, analysis)}. "
+            f"This building is open {building.operatingHours} hours each week and has {_baseload_text(analysis)}."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -791,12 +805,20 @@ def _heating_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
     )
     cost_range = tuning_cost("heating_plant_optimization", building.squareFeet)
     score = _clamp(0.45 * inputs.heating_share + 0.20 * inputs.vintage_factor + 0.15 * inputs.renovation_factor + 0.20 * inputs.peer_gap_factor, 0.0, 1.0)
+    if _has_central_plant(building):
+        title = "Heating plant optimization"
+        description = "Recommission the heating plant, adjust hot-water or steam reset strategies, repair control valve drift, and tune distribution setpoints before considering capital replacement."
+        dependencies = ["Boiler/steam plant trend review", "Distribution temperature verification"]
+    else:
+        title = "Heating unit tune-up"
+        description = "Lower the heating setpoint when the building is closed, stop units that heat and cool at the same time, and service the burners, filters and coils of each unit before considering new units."
+        dependencies = ["Thermostat schedule review", "Service records of the heating units"]
     return CandidateMeasure(
         key="heating_plant_optimization",
-        title="Heating plant optimization",
-        description="Recommission the heating plant, adjust hot-water or steam reset strategies, repair control valve drift, and tune distribution setpoints before considering capital replacement.",
+        title=title,
+        description=description,
         implementation_complexity="Medium",
-        dependencies=["Boiler/steam plant trend review", "Distribution temperature verification"],
+        dependencies=dependencies,
         score=score,
         rationale=(
             f"Heating optimization is supported by a {analysis.heatingPercent:.1f}% heating share, gas spend of "
@@ -856,12 +878,20 @@ def _cooling_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
     )
     cost_range = tuning_cost("cooling_plant_optimization", building.squareFeet)
     score = _clamp(0.45 * inputs.cooling_share + 0.25 * inputs.summer_spikiness + 0.15 * inputs.load_factor_gap + 0.15 * inputs.peer_gap_factor, 0.0, 1.0)
+    if _has_central_plant(building):
+        title = "Cooling plant and airside optimization"
+        description = "Tune chilled-water or DX plant sequencing, condenser reset, and airside temperature control to reduce summer peak electric intensity."
+        dependencies = ["Cooling plant trend review", "Airside sequence verification"]
+    else:
+        title = "Cooling unit tune-up"
+        description = "Raise the cooling setpoint when the building is closed, clean the coils, check the refrigerant charge, and make sure that the units do not all start at the same time in summer."
+        dependencies = ["Thermostat schedule review", "Service records of the cooling units"]
     return CandidateMeasure(
         key="cooling_plant_optimization",
-        title="Cooling plant and airside optimization",
-        description="Tune chilled-water or DX plant sequencing, condenser reset, and airside temperature control to reduce summer peak electric intensity.",
+        title=title,
+        description=description,
         implementation_complexity="Medium",
-        dependencies=["Cooling plant trend review", "Airside sequence verification"],
+        dependencies=dependencies,
         score=score,
         rationale=(
             f"Cooling optimization is based on a {analysis.coolingPercent:.1f}% cooling share. The highest summer month uses "
@@ -876,16 +906,7 @@ def _cooling_plant_candidate(building: BuildingProfile, analysis: AnalysisResult
 
 
 def _lighting_candidate(building: BuildingProfile, analysis: AnalysisResults, inputs: RecommendationModelInputs) -> CandidateMeasure:
-    kwh_frac = _clamp(0.01 + 0.08 * inputs.lighting_factor + 0.05 * inputs.baseload_share, 0.01, 0.14)
-    savings_kwh = round(analysis.totalElectricity * kwh_frac)
-    savings_therms = 0.0
-    savings_usd = savings_kwh * inputs.electric_rate
-    savings_kwh, savings_therms, savings_usd = _apply_savings_cap(
-        savings_kwh,
-        savings_therms,
-        savings_usd,
-        max(100000.0, inputs.annual_savings_opportunity * 0.26),
-    )
+    savings_kwh, savings_therms, savings_usd = _savings_from_shares(lighting_savings(building), analysis, inputs)
     cost_range = lighting_cost(building.lightingType, building.squareFeet)
     score = _clamp(0.50 * inputs.lighting_factor + 0.30 * inputs.baseload_share + 0.20 * inputs.peer_gap_factor, 0.0, 1.0)
     return CandidateMeasure(
@@ -896,12 +917,12 @@ def _lighting_candidate(building: BuildingProfile, analysis: AnalysisResults, in
         dependencies=["Lighting inventory", "Control zoning review"],
         score=score,
         rationale=(
-            f"Lighting measures are supported by a lighting factor of {inputs.lighting_factor:.2f} for {building.lightingType} systems "
-            f"and {_baseload_text(analysis)}."
+            f"From similar simulated buildings, LED lamps and lighting controls can save {_share_text(savings_kwh, savings_therms, analysis)}. "
+            "Efficient lamps give less heat, so the heating can use a little more fuel."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
-        estimated_savings_therms=0,
+        estimated_savings_therms=savings_therms,
         estimated_savings_usd=savings_usd,
         target_end_uses=["lighting", "baseload"],
     )
@@ -1060,6 +1081,9 @@ def _deterministic_markdown(
             "## Cost Sources",
             f"- {COST_SOURCES}",
             "",
+            "## Savings Sources",
+            f"- {SAVINGS_SOURCES}",
+            "",
             "## Next Steps",
             "- Validate any flagged anomaly months against operating changes or special events.",
             "- Confirm utility tariff structure before finalizing demand-management economics.",
@@ -1183,6 +1207,30 @@ def _build_recommendation_inputs(
         baseload_share=analysis.baseloadPercent / 100 if analysis.prism.modeled_months else 0.0,
         institutional_factor=institutional_factor,
     )
+
+
+def _savings_from_shares(
+    shares: tuple[float, float], analysis: AnalysisResults, inputs: RecommendationModelInputs, max_cost_share: float = 1.0
+) -> tuple[float, float, float]:
+    """Return kWh, therms and dollars. The dollars include the cost of more fuel, if the therms are negative."""
+    savings_kwh = analysis.totalElectricity * shares[0]
+    savings_therms = analysis.totalGas * shares[1]
+    savings_usd = savings_kwh * inputs.electric_rate + savings_therms * inputs.gas_rate
+    if savings_usd <= 0:
+        return 0.0, 0.0, 0.0
+    scale = min(1.0, max_cost_share * analysis.totalCost / savings_usd)
+    return round(savings_kwh * scale), round(savings_therms * scale), _round_savings(savings_usd * scale)
+
+
+def _share_text(savings_kwh: float, savings_therms: float, analysis: AnalysisResults) -> str:
+    parts = []
+    for savings, total, energy in (
+        (savings_kwh, analysis.totalElectricity, "electricity"),
+        (savings_therms, analysis.totalGas, "heating fuel"),
+    ):
+        if savings > 0 and total > 0:
+            parts.append(f"{max(savings / total * 100, 1):.0f}% of the {energy}")
+    return " and ".join(parts) or "very little energy"
 
 
 def _payback_years(candidate: CandidateMeasure) -> float:

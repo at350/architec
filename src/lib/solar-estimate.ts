@@ -6,6 +6,7 @@ import type {
   VisualizationGrid,
   VisualizationSceneResponse,
 } from "@/lib/visualization";
+import { electricityPrice } from "@/lib/electricity-price";
 import { estimateSolarYield } from "@/lib/solar-yield";
 import { inferBuildingHeightMeters } from "@/lib/visualization";
 
@@ -14,7 +15,6 @@ const SOLAR_GRID_SIZE = 160;
 const USABLE_ROOF_SHARE = 0.72;
 const PANEL_AREA_M2 = 2.1;
 const PANEL_KW = 0.375;
-const USD_PER_KWH = 0.14;
 
 function boundsFromCenter(lat: number, lng: number, radiusMeters: number): GeoBounds {
   const metersPerDegreeLat = 111_320;
@@ -118,7 +118,7 @@ export function buildSolarEstimate(results: AuditResultsBundle): SolarVisualizat
       maxArrayPanelsCount,
       maxArrayAreaMeters2: Number(maxArrayAreaMeters2.toFixed(2)),
       estimatedAnnualKwh,
-      estimatedAnnualSavingsUsd: Math.round(estimatedAnnualKwh * USD_PER_KWH),
+      estimatedAnnualSavingsUsd: Math.round(estimatedAnnualKwh * electricityPrice(results.analysis).usdPerKwh),
     },
     roofSegmentStats: [],
     annualFluxGrid,

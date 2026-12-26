@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAudit } from "@/context/AuditContext";
+import { electricityPrice } from "@/lib/electricity-price";
 import { formatMoney } from "@/lib/format";
 import type { VisualizationSceneResponse, VisualizationOverlayMode, VisualizationScenario } from "@/lib/visualization";
 import { applyScenarioToThermal } from "@/lib/visualization";
@@ -162,8 +163,11 @@ export default function Audit3DView() {
                   <Row label="Roof area" value={`${Math.round(roofSummary?.areaMeters2 ?? 0).toLocaleString("en-US")} m²`} />
                 </dl>
                 <p className="mt-4 text-sm text-body">
-                  An estimate from the floor area, the number of floors and the latitude. It does not include the roof shape or
-                  shade. The roof colors are an example, not a measurement.
+                  An estimate from the floor area, the number of floors, the location and{" "}
+                  {electricityPrice(analysisResults).fromBills
+                    ? "the electricity price on your bills"
+                    : "the average U.S. electricity price"}
+                  . It does not include the roof shape or shade. The roof colors are an example, not a measurement.
                 </p>
               </section>
 

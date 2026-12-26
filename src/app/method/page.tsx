@@ -30,7 +30,7 @@ const SECTIONS = [
     paragraphs: [
       "The comparison uses about 6,300 buildings from the 2018 Commercial Buildings Energy Consumption Survey of the U.S. government.",
       "Buildings count more if they have the same use, climate and region as your building, and a similar size, age, number of floors, occupancy and operating hours.",
-      "The rank shows the share of these buildings that use more energy for each square foot. A rank of 80 means that your building uses less energy than 80% of them. The survey has no apartment buildings, so the rank of an apartment building is only approximate.",
+      "The rank shows the share of these buildings that use more energy for each square foot. A rank of 80 means that your building uses less energy than 80% of them. The survey has no apartment buildings. For these, the typical value is the ENERGY STAR median of U.S. apartment buildings, and the spread of hotels and dormitories in the survey gives an approximate rank.",
       "A second comparison includes the energy that is lost at power plants and in the grid. It uses the national factors of ENERGY STAR.",
     ],
   },
@@ -43,7 +43,9 @@ const SECTIONS = [
   {
     title: "Upgrades, costs and savings",
     paragraphs: [
-      "Fixed formulas estimate the savings of each upgrade from your energy use, your energy cost, and the type, age and hours of the building. If two upgrades act on the same energy, the audit does not count the same savings two times. The savings of all upgrades together are never more than 30% of your energy cost for one year.",
+      "The savings of lighting and ventilation upgrades are averages of similar simulated buildings from ComStock, the U.S. model of commercial buildings. They include the extra heating that a building needs when its lights give less heat. Fixed formulas of this app estimate the savings of the other upgrades from your energy use, your energy cost, and the type and age of the building. The audit does not suggest an upgrade for equipment that your heating and cooling system does not have.",
+      "If two upgrades act on the same energy, the audit does not count the same savings two times. The savings of all upgrades together are never more than 30% of your energy cost for one year.",
+      "Data includes information from the ComStock™ dataset developed by the National Laboratory of the Rockies (NLR) with funding from the U.S. Department of Energy (DOE).",
       "The cost of each upgrade is a typical range from published studies by U.S. national laboratories and the General Services Administration. It is not a price from a contractor. The payback time is the middle of this range divided by the savings of one year. If an upgrade takes more than 20 years to pay back, the audit shows it only when no upgrade is faster.",
       "The net value after 10 years assumes that energy prices increase 3% each year. It uses a discount rate of 8%.",
     ],

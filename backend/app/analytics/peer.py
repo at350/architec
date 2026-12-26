@@ -123,7 +123,8 @@ STATE_TO_CENSUS_DIVISION: dict[str, int] = {
 DEFAULT_PBA_MAP: dict[str, list[int]] = {
     "office": [2],
     "retail": [23, 24, 25],
-    "multifamily": [],
+    # The survey has no apartment buildings. Hotels and dormitories give only the spread, see APARTMENT_MEDIAN_EUI.
+    "multifamily": [18],
     "hospital": [16, 8],
     "k12_school": [14],
     "warehouse": [5, 11],
@@ -148,6 +149,12 @@ TOKEN_PBA_MAP: list[tuple[tuple[str, ...], list[int]]] = [
     (("library", "auditorium", "museum", "gym", "arena", "assembly", "student center"), [13]),
     (("police", "fire", "courthouse", "public safety"), [7]),
 ]
+
+
+# Middle values of U.S. apartment buildings in kBtu for each square foot, from the ENERGY STAR Portfolio Manager
+# technical reference "U.S. National Median Table" (August 2024), which uses a Fannie Mae survey.
+APARTMENT_MEDIAN_EUI = 59.6
+APARTMENT_MEDIAN_SOURCE_EUI = 118.1
 
 
 class PeerClusterService:
@@ -220,6 +227,9 @@ class PeerClusterService:
         if len(values) == 0 or effective_weights.sum() <= 0:
             return self._assign_legacy(building, site_eui, climate_zone)
 
+        is_apartment_building = building.buildingType == "multifamily"
+        if is_apartment_building:
+            values = _move_median(values, effective_weights, APARTMENT_MEDIAN_EUI)
         percentile = _weighted_percentile_rank(values, effective_weights, site_eui)
         median_eui = _weighted_quantile(values, effective_weights, 0.50)
         top_quartile_eui = _weighted_quantile(values, effective_weights, 0.25)
@@ -234,23 +244,35 @@ class PeerClusterService:
         if division_label:
             archetype_bits.append(division_label)
 
+        cluster_label = f"CBECS weighted peers ({peer_mass} sampled buildings)"
+        if is_apartment_building:
+            # The middle value is national, so a climate or a region in the label is not correct.
+            archetype_bits = ["Apartment buildings"]
+            cluster_label = f"ENERGY STAR median of apartment buildings, with the spread of {peer_mass} CBECS lodging buildings"
+
         return PeerClusterAssignment(
             cluster_id=f"cbecs-2018-{'-'.join(str(code) for code in candidate_codes) if candidate_codes else 'general'}-{census_division or 'national'}",
-            cluster_label=f"CBECS weighted peers ({peer_mass} sampled buildings)",
+            cluster_label=cluster_label,
             archetype_label=", ".join(archetype_bits),
             percentile=round(percentile, 1),
             climate_zone=climate_zone,
             benchmark_eui=round(benchmark_eui, 1),
             median_eui=round(median_eui, 1),
             top_quartile_eui=round(top_quartile_eui, 1),
-            source="cbecs_2018_public_use",
-            **self._compare_source_energy(positive, effective_weights, source_eui),
+            source="energy_star_median" if is_apartment_building else "cbecs_2018_public_use",
+            **self._compare_source_energy(
+                positive, effective_weights, source_eui, APARTMENT_MEDIAN_SOURCE_EUI if is_apartment_building else None
+            ),
         )
 
-    def _compare_source_energy(self, peers: np.ndarray, weights: np.ndarray, source_eui: float | None) -> dict[str, float]:
+    def _compare_source_energy(
+        self, peers: np.ndarray, weights: np.ndarray, source_eui: float | None, median: float | None
+    ) -> dict[str, float]:
         if source_eui is None:
             return {}
         values = self.rows.loc[peers, "source_eui"].to_numpy(dtype=float)
+        if median is not None:
+            values = _move_median(values, weights, median)
         return {
             "source_eui": round(source_eui, 1),
             "source_median_eui": round(_weighted_quantile(values, weights, 0.50), 1),
@@ -287,6 +309,11 @@ class PeerClusterService:
             top_quartile_eui=cluster["eui_percentiles"]["p25"],
             source="cbecs_seed",
         )
+
+
+def _move_median(values: np.ndarray, weights: np.ndarray, median: float) -> np.ndarray:
+    """Scale the values, so that they keep their relative spread and get a different middle value."""
+    return values * (median / _weighted_quantile(values, weights, 0.50))
 
 
 def _weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> float:
