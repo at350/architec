@@ -29,6 +29,10 @@ class UnusualBillTests(unittest.TestCase):
                 warnings = warnings_of(run_audit(ocr_readings(), make_building(squareFeet=square_feet)))
                 self.assertIn(text, warnings[0])
 
+    def test_warns_if_no_bill_shows_electricity(self):
+        gas_only = [reading.model_copy(update={"kwh": 0, "peak_kw": None}) for reading in ocr_readings()]
+        self.assertTrue(any("show no electricity." in warning for warning in warnings_of(run_audit(gas_only))))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -122,6 +122,11 @@ class AuditPipeline:
             anomaly_months = {signal.month for signal in anomalies if signal.flagged}
             prism = fit_prism_model(normalized, weather, anomaly_months)
             annual = build_annual_months(normalized, weather, anomaly_months, electric_gas_price_ratio(normalized))
+            if all(reading.kwh <= 0 for reading in normalized):
+                warnings.append(
+                    "The bills show no electricity. If the building uses electricity, the energy use, the cost and the "
+                    "rank are not correct. Add the electricity bills."
+                )
             self._add_energy_intensity_warning(self._compute_site_eui(annual, building), warnings)
             if building.buildingType == "multifamily":
                 warnings.append(
