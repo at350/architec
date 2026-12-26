@@ -16,6 +16,7 @@ import type { AuditResultsBundle, AuditStatus } from "@/lib/audit-api";
 import { checkStep, NUMBER_FIELDS, parseWholeNumber, type NumberFieldName } from "@/lib/audit-form";
 import { waitForAudit } from "@/lib/audit-polling";
 import { messageForError, requestJson, VisitorError } from "@/lib/audit-request";
+import { forgetFormDraft, loadFormDraft, saveFormDraft } from "@/lib/form-draft";
 import { forgetRunningAudit, getRunningAuditId, saveRunningAuditId } from "@/lib/saved-audit";
 import { monthKey, readTypedMonths, yearEndingWith, type TypedMonth } from "@/lib/typed-readings";
 
@@ -102,6 +103,7 @@ export default function AuditWizard() {
   const [lostAuditId, setLostAuditId] = useState<string | null>(null);
   const isOpenRef = useRef(false);
   const hasStartedRef = useRef(false);
+  const [isFormReady, setIsFormReady] = useState(false);
   const [showStepError, setShowStepError] = useState(false);
   const skipNextAutocompleteRef = useRef(addressSearch !== "");
   const cancelAutocompleteRef = useRef<() => void>(() => {});
@@ -215,6 +217,32 @@ export default function AuditWizard() {
   });
   useEffect(() => findStartAddress(), []);
 
+  // The page loads again, or the visitor comes back from a different page.
+  const restoreForm = useEffectEvent(() => {
+    // A new address from the home page starts a new form.
+    const draft = startAddress ? null : loadFormDraft();
+    void Promise.resolve().then(() => {
+      if (draft) {
+        skipNextAutocompleteRef.current = true;
+        setAddressSearch(draft.addressSearch);
+        setBuildingInfo(draft.building);
+        setBillSource(draft.billSource);
+        setLastBillMonth(draft.lastBillMonth);
+        setTypedValues(draft.typedValues);
+        setActiveStep(draft.step);
+      }
+      setIsFormReady(true);
+    });
+  });
+  useEffect(() => restoreForm(), []);
+
+  useEffect(() => {
+    // After the audit, `buildingInfo` is the building of the results, not the typed form.
+    if (isFormReady && !isSubmitting) {
+      saveFormDraft({ step: activeStep, addressSearch, building: buildingInfo, billSource, lastBillMonth, typedValues });
+    }
+  }, [isFormReady, isSubmitting, activeStep, addressSearch, buildingInfo, billSource, lastBillMonth, typedValues]);
+
   const followAudit = useCallback(async (auditId: string) => {
     setLostAuditId(null);
     try {
@@ -228,6 +256,7 @@ export default function AuditWizard() {
         return;
       }
       forgetRunningAudit();
+      forgetFormDraft();
       setAuditResults(results);
       setAnalysisStage(4);
       setTimeout(() => {
