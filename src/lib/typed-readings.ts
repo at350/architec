@@ -28,11 +28,13 @@ export function yearEndingWith(lastMonth: string): string[] {
 
 /** The number, 0 for an empty field, or null if the text is not a permitted number. */
 function parseAmount(text: string): number | null {
-  const cleaned = text.trim().replace(/^\$/, "").replaceAll(",", "");
+  const cleaned = text.trim().replace(/^\$/, "");
   if (cleaned === "") {
     return 0;
   }
-  const value = /^\d*\.?\d+$|^\d+\.$/.test(cleaned) ? Number(cleaned) : NaN;
+  // A comma is only correct before three digits. Without this check, "1.234,5" becomes 1.2345.
+  const isNumber = /^(\d+|\d{1,3}(,\d{3})+)\.?\d*$|^\.\d+$/.test(cleaned);
+  const value = isNumber ? Number(cleaned.replaceAll(",", "")) : NaN;
   return value <= MAX_VALUE ? value : null;
 }
 
@@ -68,7 +70,7 @@ export function readTypedMonths(
   const notNumbers = invalidFields.map((field) => field.split(".")[0]).filter((month) => !costOnly.includes(month));
   let message = "";
   if (notNumbers.length > 0) {
-    message = `Use only positive numbers for ${names(notNumbers)}.`;
+    message = `Use only positive numbers, such as 12500 or 1,850.75, for ${names(notNumbers)}.`;
   } else if (costOnly.length > 0) {
     message = `Add the electricity or the gas for ${names(costOnly)}.`;
   } else if (readings.length === 0) {

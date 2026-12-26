@@ -19,9 +19,9 @@ test("reads numbers with commas and a dollar sign, and leaves out empty months",
 });
 
 test("names the month with an incorrect number", () => {
-  for (const kwh of ["-5", "12 MWh", "1e99", "."]) {
+  for (const kwh of ["-5", "12 MWh", "1e99", ".", "1.234,5", "12,5", "1,23,456"]) {
     const { message, invalidFields } = readTypedMonths(["2025-01"], { "2025-01": { ...EMPTY_MONTH, kwh } });
-    assert.equal(message, "Use only positive numbers for January 2025.", kwh);
+    assert.equal(message, "Use only positive numbers, such as 12500 or 1,850.75, for January 2025.", kwh);
     assert.deepEqual(invalidFields, ["2025-01.kwh"]);
   }
 });
