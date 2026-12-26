@@ -49,6 +49,8 @@ export interface AnalysisResults {
   electricityEmissionsTons?: number | null;
   gasEmissionsTons?: number | null;
   gridRegion?: string | null;
+  /** Price of electricity divided by the price of gas, for the same energy. */
+  electricGasPriceRatio?: number;
   /** Part of each fuel in totalGas. Only for buildings that use fuel oil, propane or steam. */
   fuelMix?: Record<string, number> | null;
   anomalyCount?: number;
