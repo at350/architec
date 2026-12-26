@@ -26,12 +26,19 @@ export function Navbar() {
       className={[
         "print:hidden",
         onHome
-          ? `fixed inset-x-0 top-0 z-30 border-b text-white transition-colors duration-300 ${isScrolled ? "border-white/12 bg-ink" : "border-transparent"}`
+          ? "pointer-events-none fixed inset-x-0 top-4 z-30 px-4 text-white sm:top-6 sm:px-6"
           : "border-b border-line bg-surface",
       ].join(" ")}
     >
-      <div className="mx-auto flex h-16 max-w-[80rem] items-center justify-between gap-6 px-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold [font-stretch:118%]">
+      <div
+        className={[
+          "mx-auto flex h-16 items-center justify-between gap-6",
+          onHome
+            ? `pointer-events-auto rounded-full pl-5 pr-2.5 max-[360px]:gap-2 max-[360px]:pl-4 transition-[max-width,background-color] duration-500 ease-out ${isScrolled ? "max-w-3xl bg-ink" : "max-w-[120rem]"}`
+            : "max-w-[80rem] px-5 sm:px-8",
+        ].join(" ")}
+      >
+        <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
           <LogoMark />
           Architec
         </Link>
@@ -53,7 +60,7 @@ export function Navbar() {
               href="/audit"
               className={[
                 onHome && !isScrolled ? "btn-secondary" : "btn-primary",
-                "min-h-10 whitespace-nowrap py-2",
+                "min-h-11 whitespace-nowrap py-2 max-[360px]:px-4",
                 // A phone has no space for both links.
                 showResults ? "max-sm:hidden" : "",
               ].join(" ")}

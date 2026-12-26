@@ -120,11 +120,11 @@ test("the audit starts with the address from the home page", async ({ page }) =>
 
 test("a visitor opens a fix on the home page", async ({ page }) => {
   await page.goto("/");
-  const boilers = page.getByRole("button", { name: /Tune the boilers/ });
+  const boilers = page.getByRole("button", { name: /Boilers/ });
   await boilers.click();
   await expect(boilers).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("button", { name: /Reset the schedules/ })).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText("Boilers and flues")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Fan schedules/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("$141,000 to $422,500")).toBeVisible();
 });
 
 test("the table of monthly numbers does not make the home page too wide on a phone", async ({ page }) => {

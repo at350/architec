@@ -1,44 +1,33 @@
 import { Check, FileText, MapPin } from "lucide-react";
 
-export type StepName = "address" | "details" | "bills" | "results";
+export type StepName = "address" | "bills" | "results";
 
 /** A small picture of the real form for each step. The text next to it says the same, so it is only decoration. */
 export function StepPreview({ name }: { name: StepName }) {
   return (
-    <div className="flex h-52 flex-col justify-center overflow-hidden rounded-2xl bg-page p-5 text-sm" aria-hidden>
+    <div
+      className="flex h-64 flex-col justify-center overflow-hidden rounded-[1.125rem] bg-page px-6 lg:h-80 lg:px-10"
+      aria-hidden
+    >
       {PREVIEWS[name]}
     </div>
   );
 }
 
-const FIELD = "flex items-center justify-between rounded-lg border border-line bg-surface px-3 py-2.5";
+const FIELD = "flex items-center justify-between rounded-xl bg-surface px-4 py-3";
 
 const PREVIEWS: Record<StepName, React.ReactNode> = {
   address: (
     <>
-      <p className={`${FIELD} border-ink`}>233 S Wacker Dr</p>
-      <p className="mt-2 flex items-center gap-2.5 rounded-lg bg-surface px-3 py-3 shadow-[0_6px_20px_rgb(18_24_27/0.1)]">
+      <p className={`${FIELD} ring-2 ring-ink`}>233 S Wacker Dr</p>
+      <p className="mt-2 flex items-center gap-2.5 rounded-xl bg-surface px-4 py-3 shadow-[0_6px_20px_rgb(18_24_27/0.1)]">
         <MapPin className="size-4 shrink-0 text-heat-text" />
         <span>
-          <span className="block font-semibold">Willis Tower</span>
+          <span className="block font-medium">Willis Tower</span>
           <span className="block text-body">Chicago, Illinois</span>
         </span>
       </p>
     </>
-  ),
-  details: (
-    <div className="space-y-2">
-      {[
-        ["Type", "Office"],
-        ["Floor area", "120,000 sq ft"],
-        ["Year built", "1985"],
-      ].map(([label, value]) => (
-        <p key={label} className={FIELD}>
-          <span className="text-body">{label}</span>
-          <span className="font-semibold">{value}</span>
-        </p>
-      ))}
-    </div>
   ),
   bills: (
     <div className="space-y-2">
@@ -54,13 +43,13 @@ const PREVIEWS: Record<StepName, React.ReactNode> = {
     </div>
   ),
   results: (
-    <div className="rounded-lg border border-line bg-surface p-4">
-      <p className="font-semibold">What to fix first</p>
+    <div className="rounded-2xl bg-surface p-5">
+      <p className="font-medium">What to fix first</p>
       <div className="mt-3.5 space-y-3">
         {[
-          ["Schedules and controls", "100%"],
+          ["Fan schedules", "100%"],
           ["Boilers", "46%"],
-          ["Large equipment", "23%"],
+          ["Peak demand", "23%"],
         ].map(([label, width], index) => (
           <div key={label}>
             <p className="text-body">{label}</p>
