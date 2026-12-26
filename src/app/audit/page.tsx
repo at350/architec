@@ -82,7 +82,7 @@ export default function AuditWizard() {
   const { startAddress, setStartAddress, buildingInfo, setBuildingInfo, setAuditId, setAuditResults } = useAudit();
 
   const [activeStep, setActiveStep] = useState(0);
-  const [addressSearch, setAddressSearch] = useState(startAddress);
+  const [addressSearch, setAddressSearch] = useState(startAddress || buildingInfo.address);
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(startAddress !== "");
   const [locationError, setLocationError] = useState("");
@@ -101,7 +101,7 @@ export default function AuditWizard() {
   const isOpenRef = useRef(false);
   const hasStartedRef = useRef(false);
   const [showStepError, setShowStepError] = useState(false);
-  const skipNextAutocompleteRef = useRef(startAddress !== "");
+  const skipNextAutocompleteRef = useRef(addressSearch !== "");
   const cancelAutocompleteRef = useRef<() => void>(() => {});
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
@@ -444,6 +444,10 @@ export default function AuditWizard() {
                   onChange={(event) => {
                     skipNextAutocompleteRef.current = false;
                     setAddressSearch(event.target.value);
+                    if (buildingInfo.address) {
+                      // The text no longer names the selected building, so the audit must not use that building.
+                      setBuildingInfo({ address: "", lat: 0, lng: 0 });
+                    }
                     if (event.target.value.trim().length < 3) {
                       setLocationSuggestions([]);
                       setIsSearchingLocation(false);
