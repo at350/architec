@@ -76,6 +76,20 @@ for (const path of ["/", "/results?demo=1", "/report?demo=1", "/results"]) {
   });
 }
 
+test("the total follows the selected upgrades", async ({ page }) => {
+  await page.goto("/results?demo=1");
+  const upgrades = page.getByRole("region", { name: "Upgrades, largest savings first" });
+  const total = upgrades.getByRole("status");
+  const all = await total.textContent();
+  await upgrades.getByRole("checkbox").first().uncheck();
+  await expect(total).toContainText("3 selected upgrades");
+  expect(await total.textContent()).not.toBe(all);
+  for (const checkbox of await upgrades.getByRole("checkbox").all()) {
+    await checkbox.uncheck();
+  }
+  await expect(total).toHaveText("Select one upgrade or more to see the total.");
+});
+
 for (const path of ["/", "/audit", "/results?demo=1", "/report?demo=1", "/no-such-page"]) {
   test(`${path} refuses a script that an attacker adds`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL });

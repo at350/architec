@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import logging
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from functools import reduce
 from typing import Callable
 
+from .ai_budget import AIBudgetReached
 from .analytics.annual import (
     MIN_MONTHS_FOR_WEATHER_MODEL,
     AnnualMonth,
@@ -28,7 +31,6 @@ from .analytics.source_energy import source_kbtu
 from .repository import AuditRepository
 from .schemas import (
     AnalysisResults,
-    AuditResultsResponse,
     BuildingProfile,
     ChangepointSignal,
     MonthlyBreakdown,
@@ -52,6 +54,9 @@ LOWEST_USUAL_EUI = 4.0
 HIGHEST_USUAL_EUI = 460.0
 
 HOURS_PER_MONTH = 730
+
+# For all audits together. More requests at the same time can reach the request limit of Gemini.
+MAX_BILLS_AT_THE_SAME_TIME = 4
 
 
 class AuditInputError(RuntimeError):
@@ -77,6 +82,7 @@ class AuditPipeline:
         self.weather_service = weather_service
         self.reasoning_service = reasoning_service
         self.peer_service = peer_service
+        self._bill_readers = ThreadPoolExecutor(MAX_BILLS_AT_THE_SAME_TIME, thread_name_prefix="bill-reader")
 
     def run(self, audit_id: str) -> None:
         self._run(audit_id, self._read_documents)
@@ -93,6 +99,7 @@ class AuditPipeline:
     ) -> None:
         building = self.repository.get_building(audit_id)
         warnings: list[str] = []
+        started = time.monotonic()
         try:
             normalized = read_bills(audit_id, building, warnings)
             self.repository.save_normalized_readings(audit_id, normalized)
@@ -188,11 +195,14 @@ class AuditPipeline:
             )
         except Exception as exc:
             # The text of other errors can contain server details, so it goes only to the log.
-            message = str(exc) if isinstance(exc, AuditInputError) else UNEXPECTED_FAILURE
-            if not isinstance(exc, AuditInputError):
+            has_visitor_text = isinstance(exc, (AuditInputError, AIBudgetReached))
+            message = str(exc) if has_visitor_text else UNEXPECTED_FAILURE
+            if not has_visitor_text:
                 logger.exception("Audit %s failed", audit_id)
             self.repository.update_status(audit_id, status="failed", stage="failed", progress=100, warnings=warnings, error=message)
             raise
+        finally:
+            logger.info("Audit %s stopped after %.1f seconds", audit_id, time.monotonic() - started)
 
     def _read_documents(
         self, audit_id: str, building: BuildingProfile, warnings: list[str]
@@ -201,6 +211,7 @@ class AuditPipeline:
         documents = self.repository.list_documents(audit_id)
         if not documents:
             raise AuditInputError("Upload a minimum of one utility bill to start the audit.")
+        documents = [self._restore_file(document) for document in documents]
         raw_readings = self._extract_documents(documents, warnings)
         self.repository.save_raw_readings(audit_id, raw_readings)
 
@@ -243,14 +254,33 @@ class AuditPipeline:
     def _extract_documents(self, documents: list[UploadedDocument], warnings: list[str]) -> list[OCRReading]:
         readings: list[OCRReading] = []
         unread: list[str] = []
-        for document in documents:
-            valid = [reading for reading in self.ocr_service.extract(document).readings if _is_valid_month(reading.month)]
+        for document, result in zip(documents, self._read_bills(documents)):
+            valid = [reading for reading in result.readings if _is_valid_month(reading.month)]
             if not valid:
                 unread.append(document.filename)
             readings.extend(valid)
         if unread:
             warnings.append(f"No energy data could be read from {', '.join(unread)}. The results do not include these files.")
         return readings
+
+    def _read_bills(self, documents: list[UploadedDocument]) -> list[OCRDocumentResult]:
+        """Read several bills at the same time. The results are in the sequence of the documents."""
+        futures = [self._bill_readers.submit(self.ocr_service.extract, document) for document in documents]
+        try:
+            return [future.result() for future in futures]
+        except Exception:
+            # The audit stops, so do not pay for the bills that are still in the queue.
+            for future in futures:
+                future.cancel()
+            raise
+
+    def _restore_file(self, document: UploadedDocument) -> UploadedDocument:
+        try:
+            return self.repository.storage_service.restore_file(document)
+        except FileNotFoundError as exc:
+            raise AuditInputError(
+                f"The server no longer has the file {document.filename}. Start a new audit and upload your bills again."
+            ) from exc
 
     def _is_image_document(self, document: UploadedDocument) -> bool:
         mime_type = (document.mime_type or "").lower()

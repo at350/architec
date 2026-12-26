@@ -5,7 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event, Lock, Thread
 from typing import Callable
 
-logger = logging.getLogger("auditai.queue")
+logger = logging.getLogger("architec.queue")
 
 HEARTBEAT_SECONDS = 15.0
 
@@ -23,23 +23,33 @@ class AuditJobQueue:
         on_heartbeat: Callable[[list[str]], None] | None = None,
         heartbeat_seconds: float = HEARTBEAT_SECONDS,
     ) -> None:
-        self.executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="auditai")
+        self.executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="architec")
         self._futures: dict[str, Future] = {}
         self._lock = Lock()
         self._stop = Event()
         if on_heartbeat is not None:
             Thread(target=self._send_heartbeats, args=(on_heartbeat, heartbeat_seconds), daemon=True).start()
 
-    def enqueue(self, audit_id: str, fn: Callable[[], None]) -> Future:
+    def enqueue(self, audit_id: str, fn: Callable[[], None], prepare: Callable[[], None] | None = None) -> bool:
+        """Start fn, or return False if this audit already waits or runs.
+
+        prepare runs before fn, and only if the audit can start. If prepare raises, fn does not start.
+        """
         with self._lock:
-            future = self.executor.submit(fn)
-            self._futures[audit_id] = future
-            return future
+            if self._is_active(audit_id):
+                return False
+            if prepare is not None:
+                prepare()
+            self._futures[audit_id] = self.executor.submit(fn)
+            return True
 
     def is_running(self, audit_id: str) -> bool:
         with self._lock:
-            future = self._futures.get(audit_id)
-            return future is not None and not future.done()
+            return self._is_active(audit_id)
+
+    def _is_active(self, audit_id: str) -> bool:
+        future = self._futures.get(audit_id)
+        return future is not None and not future.done()
 
     def close(self) -> None:
         self._stop.set()

@@ -5,11 +5,11 @@ import logging
 import os
 from typing import Any
 
-_logger = logging.getLogger("auditai.gemini")
+_logger = logging.getLogger("architec.gemini")
 
 
 def log_gemini_enabled() -> bool:
-    return os.getenv("AUDITAI_LOG_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
+    return os.getenv("ARCHITEC_LOG_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _jsonable(value: Any) -> Any:

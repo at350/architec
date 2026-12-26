@@ -40,14 +40,6 @@
   --color-heat-text: var(--heat-text);
   --color-heat-soft: var(--heat-soft);
   --font-sans: var(--font-main);
-
-  /* Used only by the landing page. The values are in landing.css. */
-  --color-navy: #0e1c2a;
-  --color-mid-navy: #3a6e92;
-  --color-light-blue: #aad8f2;
-  --font-main: var(--font-main);
-  --font-heading: "Space Grotesk", sans-serif;
-  --font-mono: "DM Mono", monospace;
 }
 
 html {
@@ -100,6 +92,42 @@ body {
     font-weight: 600;
     line-height: 1.02;
     text-wrap: balance;
+  }
+
+  /* The landing page. --progress goes from 0 to 1 while the visitor scrolls through the city. */
+  .city-heading {
+    font-size: min(10.4vw, 24svh, 11rem);
+    font-stretch: 125%;
+    font-weight: 700;
+    line-height: 0.95;
+    opacity: calc(1 - var(--progress, 0) * 3.4);
+  }
+
+  .city-heading [data-word] {
+    display: inline-block;
+  }
+
+  @media (max-aspect-ratio: 4/5) {
+    .city-heading {
+      font-size: min(16.5vw, 8.6svh);
+      line-height: 0.9;
+    }
+
+    .city-heading [data-word] {
+      display: block;
+      width: fit-content;
+      margin-inline: auto;
+    }
+  }
+
+  .city-intro {
+    opacity: calc(1 - var(--progress, 0) * 4);
+  }
+
+  .city-message {
+    opacity: calc(min((var(--progress, 0) - 0.42) * 6, (1.04 - var(--progress, 0)) * 12));
+    translate: 0 calc(max(0, 0.6 - var(--progress, 0)) * 6rem);
+    pointer-events: none;
   }
 
   .title {

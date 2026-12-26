@@ -1,1 +1,1 @@
-"""AuditAI backend package."""
+"""Architec backend package."""

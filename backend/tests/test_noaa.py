@@ -4,6 +4,7 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
+from backend.app.expiring_cache import ExpiringCache
 from backend.app.services.weather import RequestPace, WeatherService
 from backend.tests.factories import make_building
 
@@ -39,13 +40,13 @@ class FakeNoaa:
         return self.first_day <= day.isoformat() <= self.last_day
 
 
-def monthly_weather(noaa, months):
-    service = WeatherService("token")
+def monthly_weather(noaa, months, service=None, **building):
+    service = service or WeatherService("token")
     with (
         patch.object(service, "_request_noaa_json", side_effect=noaa),
         patch("backend.app.services.weather.save_fixture"),
     ):
-        return service.build_monthly_features(make_building(), months)
+        return service.build_monthly_features(make_building(**building), months)
 
 
 class NoaaTests(unittest.TestCase):
@@ -86,6 +87,52 @@ class NoaaTests(unittest.TestCase):
 
         self.assertEqual(monthly_weather(fail, ["2025-01"])[0].source, "climate_normals")
         self.assertEqual(len(calls), 3)
+
+
+class NoaaCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.service = WeatherService("token")
+        self.noaa = FakeNoaa()
+
+    def requested(self):
+        return [(params["startdate"], params["enddate"]) for params in self.noaa.data_requests]
+
+    def test_a_building_in_the_same_area_uses_the_earlier_answers(self):
+        first = monthly_weather(self.noaa, ["2025-01", "2025-02"], self.service)
+        second = monthly_weather(self.noaa, ["2025-01", "2025-02", "2025-03"], self.service, lat=41.95)
+        self.assertEqual(second[:2], first)
+        self.assertEqual(self.requested(), [("2025-01-01", "2025-02-28"), ("2025-03-01", "2025-03-31")])
+
+    def test_a_month_without_data_is_not_asked_again(self):
+        self.noaa.first_day = "2025-02-01"
+        for _ in range(2):
+            weather = monthly_weather(self.noaa, ["2025-01", "2025-02"], self.service)
+            self.assertEqual([feature.source for feature in weather], ["climate_normals", "noaa"])
+        self.assertEqual(len(self.requested()), 1)
+
+    def test_a_new_month_is_asked_again(self):
+        month = date.today().strftime("%Y-%m")
+        for _ in range(2):
+            monthly_weather(self.noaa, [month], self.service)
+        self.assertEqual(len(self.requested()), 2)
+
+    def test_a_failed_request_is_asked_again(self):
+        def fail(path, params):
+            raise RuntimeError("timeout")
+
+        self.assertEqual(monthly_weather(fail, ["2025-01"], self.service)[0].source, "climate_normals")
+        self.assertEqual(monthly_weather(self.noaa, ["2025-01"], self.service)[0].source, "noaa")
+
+
+class ExpiringCacheTests(unittest.TestCase):
+    def test_removes_old_values(self):
+        cache = ExpiringCache(2, 10)
+        with patch("backend.app.expiring_cache.time.monotonic", return_value=100.0) as now:
+            for key in "abc":
+                cache.set(key, key.upper())
+            self.assertEqual(cache.get_many(["a", "b", "c"]), {"b": "B", "c": "C"})
+            now.return_value = 110.0
+            self.assertEqual(cache.get_many(["b", "c"]), {})
 
 
 class RequestLimitTests(unittest.TestCase):

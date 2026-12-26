@@ -31,11 +31,11 @@ export function clearAuditAccessCookie(response: NextResponse, auditId: string) 
 }
 
 /** Call a backend route of one audit with the access token from the caller's cookie. */
-export async function proxyToAudit(auditId: string, subpath: string, init?: RequestInit) {
+export async function proxyToAudit(auditId: string, subpath: string, init?: RequestInit, timeoutMs?: number) {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   const headers = new Headers(init?.headers);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  return proxyToBackend(`${auditPath(auditId)}${subpath}`, { ...init, headers });
+  return proxyToBackend(`${auditPath(auditId)}${subpath}`, { ...init, headers }, timeoutMs);
 }

@@ -23,6 +23,7 @@ import { useAudit } from "@/context/AuditContext";
 import { formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
 import { rebateLink } from "@/lib/rebates";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
+import { parseCostRange } from "@/lib/upgrade-total";
 
 const MODEL_YEARS = 10;
 
@@ -326,6 +327,6 @@ function compactMoney(value: number) {
 
 /** The middle of a range such as "$8,000-$12,000", or 0 when the text has no number. */
 function middleOfRange(range: string) {
-  const numbers = Array.from(range.matchAll(/\d[\d,]*/g)).map((match) => Number(match[0].replaceAll(",", "")));
-  return numbers.length === 0 ? 0 : (numbers[0] + (numbers[1] ?? numbers[0])) / 2;
+  const [low, high] = parseCostRange(range) ?? [0, 0];
+  return (low + high) / 2;
 }

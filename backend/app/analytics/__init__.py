@@ -1,1 +1,1 @@
-"""Deterministic analytics for AuditAI."""
+"""Deterministic analytics for Architec."""

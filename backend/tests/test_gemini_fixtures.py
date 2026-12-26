@@ -12,7 +12,7 @@ class RecordingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with (
                 mock.patch.object(gemini_fixtures, "RECORDINGS_DIR", Path(directory) / "recordings"),
-                mock.patch.dict(os.environ, {"AUDITAI_RECORD_GEMINI": value}),
+                mock.patch.dict(os.environ, {"ARCHITEC_RECORD_GEMINI": value}),
             ):
                 gemini_fixtures.save_recording(
                     "reasoning.write_report", model="m", request_summary={"prompt": "1 Test St"}, response_text="ok"

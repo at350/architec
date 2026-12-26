@@ -35,7 +35,7 @@ class UpgradeCostTests(unittest.TestCase):
     def test_cost_increases_with_floor_area(self):
         areas = [1000, 5000, 20_000, 54_000, 100_000, 250_000, 430_000, 1_000_000]
         calculations = [lambda area, m=measure: tuning_cost(m, area) for measure in COMMISSIONING_SHARES]
-        calculations += [lambda area, l=lighting: lighting_cost(l, area) for lighting in ("led", "mixed", "fluorescent")]
+        calculations += [lambda area, source=lighting: lighting_cost(source, area) for lighting in ("led", "mixed", "fluorescent")]
         calculations.append(plug_control_cost)
         for calculate in calculations:
             ranges = [limits(calculate(area)) for area in areas]
