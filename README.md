@@ -8,9 +8,9 @@ The results are estimates. They help an owner to decide what to examine first. T
 
 - **Reads the bills**: Gets the energy use, peak demand and cost of each month from PDF files and photos, with Claude. It reads electricity, gas, fuel oil, propane and steam bills. Owners can also type and correct the numbers.
 - **Removes the effect of the weather**: Separates heating, cooling and constant use, with a regression model and local weather data from NOAA.
-- **Compares the building**: Uses data from the United States survey of commercial buildings (CBECS 2018).
+- **Compares the building**: Uses data from the United States survey of commercial buildings (CBECS 2018), and the ENERGY STAR median for apartment buildings.
 - **Finds unusual months**: Marks months that the weather does not explain.
-- **Recommends upgrades**: Gives the cost, the savings each year and the payback time of each upgrade.
+- **Recommends upgrades**: Gives the cost, the savings each year and the payback time of each upgrade. The savings of lighting and ventilation upgrades come from ComStock, the U.S. model of commercial buildings.
 - **Shows the building in 3D**: Shows an estimate of the sun on the roof and of the heat loss. The solar estimate uses the floor area, the number of floors, and solar data from PVWatts for the location. It does not use images of the roof.
 - **Answers questions**: An optional voice assistant from ElevenLabs talks about the report.
 
