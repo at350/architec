@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,9 @@ def try_load_fixture_by_month() -> dict[str, WeatherMonthFeature] | None:
 
 
 def save_fixture(months: list[str], features: list[WeatherMonthFeature]) -> None:
+    """Keep the weather for playback, only if the developer asks for it. A server cannot always write here."""
+    if os.getenv("ARCHITEC_RECORD_WEATHER", "").strip().lower() not in ("1", "true", "yes", "on"):
+        return
     RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
     envelope: dict[str, Any] = {
         "recorded_at": datetime.now(timezone.utc).isoformat(),

@@ -1,0 +1,35 @@
+name: Release
+
+# Makes the images of the website and the backend. A server that uses deploy/compose.yaml
+# gets them in the next night. Start it by hand in the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release
+
+jobs:
+  images:
+    name: Build and publish the images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          label="org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+          docker build --label "$label" -t "$REGISTRY/architec-web:$GITHUB_SHA" -t "$REGISTRY/architec-web:latest" .
+          docker build --label "$label" -f backend/Dockerfile -t "$REGISTRY/architec-backend:$GITHUB_SHA" -t "$REGISTRY/architec-backend:latest" .
+      - name: Publish
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$REGISTRY/architec-backend"
+          docker push --all-tags "$REGISTRY/architec-web"

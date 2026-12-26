@@ -1,0 +1,61 @@
+# Runs the public site on one server. deploy/README.md shows how to use it.
+# The settings and keys are in the file .env next to this file.
+name: architec
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: 10m, max-file: "3"}
+
+services:
+  # Gets the HTTPS certificate and sends the visitors to the website. It uses the network of the
+  # server directly, so that it sees the true address of each visitor. The daily limits need it.
+  caddy:
+    <<: *service
+    image: caddy:2
+    network_mode: host
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in the .env file}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      web:
+        condition: service_started
+
+  web:
+    <<: *service
+    image: ghcr.io/at350/architec-web:${ARCHITEC_VERSION:-latest}
+    environment:
+      ARCHITEC_BACKEND_URL: http://backend:8000
+      # For the preview image of shared links.
+      SITE_URL: https://${SITE_ADDRESS}
+      ARCHITEC_MAX_FILES_PER_AUDIT: ${ARCHITEC_MAX_FILES_PER_AUDIT:-24}
+      ARCHITEC_MAX_FILE_MB: ${ARCHITEC_MAX_FILE_MB:-10}
+    # Only this server can reach the port. Visitors go through Caddy.
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # No port is open, because the backend trusts the visitor address that the website sends.
+  backend:
+    <<: *service
+    image: ghcr.io/at350/architec-backend:${ARCHITEC_VERSION:-latest}
+    env_file: [.env]
+    environment:
+      ARCHITEC_STORAGE_DIR: /storage
+    volumes: ["storage:/storage"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+
+volumes:
+  # The audits and the uploaded bills.
+  storage:
+  caddy:
