@@ -1,178 +1,182 @@
 import type { Metadata } from "next";
+import { ArrowUpRight, Plus } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 
 import { MonthlyEnergyChart } from "@/components/charts/MonthlyEnergyChart";
-import { PeerComparison } from "@/components/charts/PeerComparison";
+import { AddressStart } from "@/components/site/AddressStart";
 import { CityHero } from "@/components/site/CityHero";
-import { UpgradeStory } from "@/components/site/UpgradeStory";
-import { formatMoney, formatMonth } from "@/lib/format";
+import { FixExplorer } from "@/components/site/FixExplorer";
+import { HeatGlass } from "@/components/site/HeatGlass";
+import { StepPreview, type StepName } from "@/components/site/StepPreview";
+import { exampleFixes } from "@/lib/example-fixes";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const REPOSITORY_URL = "https://github.com/at350/architec";
 
-const steps = [
-  {
-    title: "Enter the address",
-    text: "We use it to pull local weather and find the right climate zone.",
-  },
-  {
-    title: "Tell us about the building",
-    text: "Size, age, opening hours, and how it’s heated and cooled. If you don’t know something, a rough guess is fine.",
-  },
-  {
-    title: "Upload your bills",
-    text: "Electric, gas, oil, propane or steam. A full year works best, but you can start with fewer months.",
-  },
-  {
-    title: "Get your results",
-    text: "See what’s driving your costs, how you compare, and what to fix first. Save the report as a PDF to share with your team or a contractor.",
-  },
+const steps: Array<{ preview: StepName; title: string }> = [
+  { preview: "address", title: "Enter your address" },
+  { preview: "bills", title: "Upload your bills" },
+  { preview: "results", title: "See what to fix" },
 ];
 
 const questions = [
   {
-    question: "Does this replace an energy engineer?",
-    answer:
-      "No. Nobody visits your building, so treat the numbers as estimates. Architec helps you decide what’s worth looking into. Before you spend real money, get a quote or have an engineer take a look.",
-  },
-  {
-    question: "What are you comparing my building to?",
-    answer:
-      "Real buildings of the same type, in a similar climate, from the U.S. Energy Information Administration’s 2018 survey of commercial buildings (CBECS).",
-  },
-  {
-    question: "What kinds of buildings does it work for?",
-    answer:
-      "Commercial and institutional buildings in the U.S., including offices, schools, labs, stores, hospitals, warehouses and apartment buildings. It isn’t built for single-family homes.",
-  },
-  {
     question: "Is it really free?",
-    answer: "Yes. Architec is an open-source project, and you can read all of the code on GitHub.",
+    answer: "Yes. It’s open source, and there’s no account to create.",
+  },
+  {
+    question: "How accurate is it?",
+    answer: "Treat it as a first estimate. Get a quote or an engineer’s opinion before you spend real money.",
+  },
+  {
+    question: "Which buildings does it work for?",
+    answer: "Commercial and institutional buildings in the U.S. It isn’t built for single-family homes.",
+  },
+  {
+    question: "What do you compare my building to?",
+    answer: "Similar buildings in a similar climate, from a 2018 federal survey (CBECS).",
   },
 ];
 
 export default function Home() {
   const { analysis, peer, recommendations } = SAMPLE_AUDIT;
-  const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
+  const fixes = exampleFixes(recommendations);
   const timesTypical = (analysis.siteEUI / peer.median_eui).toFixed(1);
+  const alwaysOn = Math.round(analysis.baseloadPercent);
 
   return (
     <main>
-      <CityHero />
-      <UpgradeStory recommendations={recommendations} yearlyCost={analysis.totalCost} />
+      <CityHero results={fixes} />
 
-      <section className="bg-surface">
-        <div className="mx-auto max-w-[80rem] px-5 py-20 sm:px-8 lg:py-28">
-          <h2 className="title max-w-3xl">See what’s behind each bill</h2>
-          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-body">
-            Architec separates the energy that goes to heating and cooling from the energy your building uses no matter
-            what. This is the same example building, month by month.
-          </p>
-          <div className="mt-12 grid gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
-            <div className="space-y-9">
-              <Note figure={`${Math.round(analysis.baseloadPercent)}%`}>
-                of the energy is used all year, whatever the weather. Some of that is normal. Some is equipment running
-                when nobody is there.
-              </Note>
-              <Note figure={flaggedMonths.map((month) => formatMonth(month.month, true).split(" ")[0]).join(" and ")}>
-                don’t match the weather. It could be a broken control or a billing mistake, so they’re worth checking.
-              </Note>
-              <Note figure={formatMoney(analysis.totalCost)}>is what this building spent on energy that year.</Note>
+      <section className="mx-auto max-w-[92rem] px-2 pt-24 sm:px-3 lg:pt-36">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3 px-3 pb-8 sm:px-6 lg:pb-12">
+          <h2 className="display">What you get</h2>
+          <p className="text-body">Example: an 800,000 sq ft university building</p>
+        </div>
+
+        <div className="grid gap-2 sm:gap-3 lg:grid-cols-12">
+          <div className="flex flex-col overflow-hidden rounded-[1.75rem] bg-ink p-3 text-white lg:col-span-7">
+            <h3 className="title relative z-10 p-3 sm:p-5">
+              Fixes, ranked
+              <br />
+              by savings
+            </h3>
+            <FixExplorer fixes={fixes} />
+          </div>
+
+          <div className="grid gap-2 sm:gap-3 lg:col-span-5 lg:grid-rows-[1.25fr_1fr]">
+            <div className="relative min-h-72 overflow-hidden rounded-[1.75rem] bg-[#1b0f3c] p-6 text-white sm:p-8">
+              <HeatGlass top={0.56} className="absolute inset-0" />
+              <h3 className="relative">
+                <span className="figure block text-[clamp(6rem,11vw,10rem)]">{timesTypical}×</span>
+                <span className="heading mt-3 block">the energy of a typical building</span>
+              </h3>
+            </div>
+            <div className="flex flex-col justify-between gap-8 rounded-[1.75rem] bg-surface p-6 sm:p-8">
+              <h3 className="title">{alwaysOn}% never turns off</h3>
+              <div className="grid grid-cols-[repeat(20,minmax(0,1fr))] gap-1 sm:gap-1.5" aria-hidden>
+                {Array.from({ length: 100 }, (_, index) => (
+                  <span
+                    key={index}
+                    className={`aspect-square rounded-[30%] ${index < alwaysOn ? "bg-heat" : "bg-page"}`}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
 
-      <section>
-        <div className="mx-auto grid max-w-[80rem] items-center gap-x-20 gap-y-10 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:py-28">
-          <div>
-            <h2 className="title">Find out if your building uses too much</h2>
-            <p className="mt-6 max-w-lg text-lg leading-relaxed text-body">
-              We compare you with similar buildings in a similar climate. The example building uses {timesTypical} times
-              as much energy per square foot as a typical one, so there’s plenty to fix.
-            </p>
+          <div className="grow-bars min-w-0 rounded-[1.75rem] bg-surface p-6 sm:p-8 lg:col-span-7">
+            <h3 className="title mb-8">Bills that look wrong</h3>
+            <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
           </div>
-          <PeerComparison siteEUI={analysis.siteEUI} median={peer.median_eui} topQuartile={peer.top_quartile_eui} />
-        </div>
-      </section>
 
-      <section id="how-it-works" className="bg-surface">
-        <div className="mx-auto grid max-w-[80rem] gap-x-20 gap-y-12 px-5 py-20 sm:px-8 lg:grid-cols-[2fr_3fr] lg:py-28">
-          <div>
-            <h2 className="title">How it works</h2>
-            <p className="mt-6 max-w-sm text-lg leading-relaxed text-body">
-              You don’t need to know anything about energy. Just have last year’s bills handy.
-            </p>
-          </div>
-          <ol className="space-y-10">
-            {steps.map((step, index) => (
-              <li key={step.title} className="grid grid-cols-[3.5rem_minmax(0,1fr)]">
-                <span className="figure text-3xl text-heat-text" aria-hidden>
-                  {index + 1}
-                </span>
-                <div>
-                  <h3 className="heading">{step.title}</h3>
-                  <p className="mt-2 max-w-xl leading-relaxed text-body">{step.text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <section>
-        <div className="mx-auto grid max-w-[80rem] gap-x-20 gap-y-10 px-5 py-20 sm:px-8 lg:grid-cols-[2fr_3fr] lg:py-28">
-          <h2 className="title">Common questions</h2>
-          <div className="space-y-3">
-            {questions.map((item) => (
-              <details key={item.question} className="group panel">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 p-5 font-semibold [&::-webkit-details-marker]:hidden">
-                  {item.question}
-                  <span className="text-xl leading-none transition-transform group-open:rotate-45" aria-hidden>
-                    +
-                  </span>
-                </summary>
-                <p className="max-w-2xl px-5 pb-5 leading-relaxed text-body">{item.answer}</p>
-              </details>
-            ))}
+          <div className="group relative flex min-h-96 flex-col overflow-hidden rounded-[1.75rem] bg-heat p-6 text-ink sm:p-8 lg:col-span-5">
+            <div className="flex items-start justify-between gap-4">
+              <h3 className="title">A report to share</h3>
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-ink text-white transition-transform duration-300 group-hover:rotate-45">
+                <ArrowUpRight className="size-5" aria-hidden />
+              </span>
+            </div>
+            <Image
+              src="/landing/report.webp"
+              alt="The first page of the example report"
+              width={1200}
+              height={900}
+              sizes="(min-width: 1024px) 40rem, 100vw"
+              className="absolute left-[12%] top-44 w-[100%] max-w-none rotate-[-4deg] rounded-2xl shadow-[0_24px_60px_rgb(60_16_0/0.35)] transition-transform duration-500 ease-out group-hover:-translate-y-3 group-hover:rotate-[-2deg]"
+            />
+            <Link
+              href="/report?demo=1"
+              className="absolute inset-0 rounded-[1.75rem] focus-visible:-outline-offset-4 focus-visible:outline-ink"
+              aria-label="Read the example report"
+            />
           </div>
         </div>
       </section>
 
-      <section className="bg-heat text-ink">
-        <div className="mx-auto flex max-w-[80rem] flex-wrap items-end justify-between gap-10 px-5 py-20 sm:px-8 lg:py-28">
-          <h2 className="display max-w-3xl">Run a free audit on your building</h2>
-          <Link href="/audit" className="btn-primary min-h-14 bg-ink px-7 text-lg text-white hover:bg-ink-raised">
-            Start an audit
-          </Link>
+      <section id="how-it-works" className="mx-auto max-w-[92rem] px-2 pt-28 sm:px-3 lg:pt-40">
+        <h2 className="display px-3 pb-8 sm:px-6 lg:pb-12">Three steps</h2>
+        <ol className="grid gap-2 sm:gap-3 md:grid-cols-3">
+          {steps.map((step, index) => (
+            <li key={step.title} className="rounded-[1.75rem] bg-surface p-3">
+              <StepPreview name={step.preview} />
+              <h3 className="heading flex gap-3 px-3 pb-3 pt-5">
+                <span className="text-muted">{index + 1}</span>
+                {step.title}
+              </h3>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="mx-auto max-w-3xl px-3 pt-28 lg:pt-40">
+        <h2 className="title pb-8 text-center">Questions</h2>
+        <div className="space-y-2">
+          {questions.map((item) => (
+            <details key={item.question} name="questions" className="smooth-details group rounded-3xl bg-surface">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-3xl px-6 py-5 text-lg font-medium [&::-webkit-details-marker]:hidden">
+                {item.question}
+                <Plus className="size-5 shrink-0 transition-transform duration-300 group-open:rotate-45" aria-hidden />
+              </summary>
+              <p className="px-6 pb-6 text-body">{item.answer}</p>
+            </details>
+          ))}
         </div>
       </section>
 
-      <footer className="bg-ink text-white/75">
-        <div className="mx-auto flex max-w-[80rem] flex-wrap justify-between gap-x-10 gap-y-4 px-5 py-10 sm:px-8">
-          <p>Architec. Free energy audits for commercial buildings.</p>
+      <section className="px-2 pt-28 sm:px-3 lg:pt-40">
+        <div className="relative overflow-hidden rounded-[1.75rem] bg-[#1b0f3c] px-4 pb-52 pt-20 text-center text-white lg:pb-72 lg:pt-28">
+          <HeatGlass className="absolute inset-0" />
+          <h2 className="display relative">Audit your building</h2>
+          <AddressStart className="relative mx-auto mt-10 max-w-lg text-left" />
+        </div>
+      </section>
+
+      <footer className="overflow-hidden">
+        <div className="flex flex-wrap justify-between gap-x-10 gap-y-3 px-5 pt-8 text-body sm:px-9">
+          <p>Free and open source</p>
           <p className="flex gap-6">
-            <Link href="/results?demo=1" className="text-link">
-              Example audit
+            <Link href="/results?demo=1" className="hover:text-ink hover:underline">
+              Example
             </Link>
-            <a href={REPOSITORY_URL} className="text-link">
+            <Link href="/method" className="hover:text-ink hover:underline">
+              Method
+            </Link>
+            <a href={REPOSITORY_URL} className="hover:text-ink hover:underline">
               GitHub
             </a>
           </p>
         </div>
+        <p
+          className="-mb-[0.2em] mt-6 select-none text-center text-[25.5vw] font-semibold leading-[0.95] tracking-[-0.055em]"
+          aria-hidden
+        >
+          Architec
+        </p>
       </footer>
     </main>
-  );
-}
-
-function Note({ figure, children }: { figure: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="figure text-3xl">{figure}</p>
-      <p className="mt-2 leading-relaxed text-body">{children}</p>
-    </div>
   );
 }

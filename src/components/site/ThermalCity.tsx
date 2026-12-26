@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
+import { compile, IRON, NOISE } from "@/lib/shader";
+
 /** The tower that the camera moves to, as a part of the picture. */
 const TOWER = { x: 0.502, y: 0.52 };
 /** The hot exhausts on the roof: center, top, and width, as parts of the picture. */
@@ -11,12 +13,6 @@ const EXHAUSTS = {
 };
 const PHONE = "(max-aspect-ratio: 4/5)";
 const SCAN_SECONDS = 4.2;
-
-const VERTEX = `#version 300 es
-void main() {
-  vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
-}`;
 
 // data.r is the temperature, data.g is 1 on buildings and 0 in the sky, data.b is 1 near the camera.
 const FRAGMENT = `#version 300 es
@@ -28,28 +24,10 @@ uniform float uShape;
 uniform float uTime, uScan, uThermal, uLensOn, uTextShow;
 out vec4 result;
 
-float hash(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * .1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * f * (f * (f * 6. - 15.) + 10.);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
+${NOISE}
 float cloud(vec2 p) { return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p * 4.3 + 19.) * .15; }
 
-// The "iron" colors of a thermal camera, from cold to hot.
-vec3 iron(float t) {
-  vec3 c = mix(vec3(.014, .018, .066), vec3(.086, .04, .25), smoothstep(0., .13, t));
-  c = mix(c, vec3(.38, .047, .46), smoothstep(.12, .28, t));
-  c = mix(c, vec3(.71, .11, .36), smoothstep(.27, .43, t));
-  c = mix(c, vec3(.95, .33, .13), smoothstep(.42, .58, t));
-  c = mix(c, vec3(1., .64, .12), smoothstep(.57, .74, t));
-  c = mix(c, vec3(1., .88, .47), smoothstep(.73, .89, t));
-  return mix(c, vec3(1., .99, .94), smoothstep(.88, 1., t));
-}
+${IRON}
 
 // Air from a hot exhaust goes up, becomes wider and cooler, and moves with the wind.
 float plume(vec2 uv, vec3 exhaust, float seed) {
@@ -114,22 +92,6 @@ void main() {
   result = vec4(color, 1.);
 }`;
 
-function compile(gl: WebGL2RenderingContext) {
-  const program = gl.createProgram();
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
-  ] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
-}
-
 async function loadImage(source: string) {
   const image = new Image();
   image.src = source;
@@ -150,7 +112,7 @@ function drawHeading(target: HTMLCanvasElement, heading: HTMLElement, frame: DOM
   context.textBaseline = "alphabetic";
   const style = getComputedStyle(heading);
   context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  if ("fontStretch" in context) context.fontStretch = "expanded";
+  if ("letterSpacing" in context) context.letterSpacing = style.letterSpacing;
 
   heading.querySelectorAll<HTMLElement>("[data-word]").forEach((word) => {
     const box = word.getBoundingClientRect();
@@ -161,7 +123,7 @@ function drawHeading(target: HTMLCanvasElement, heading: HTMLElement, frame: DOM
     const descent = size.fontBoundingBoxDescent;
     context.save();
     context.translate(box.left - frame.left, box.top - frame.top + (box.height - ascent - descent) / 2 + ascent);
-    // Some browsers cannot draw the wide font on a canvas, so make the width equal here.
+    // Some browsers cannot change the space between letters on a canvas, so make the width equal here.
     context.scale(box.width / size.width, 1);
     context.fillText(text, 0, 0);
     context.restore();
@@ -190,7 +152,7 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
     let still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const phone = window.matchMedia(PHONE);
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
-    const program = gl && compile(gl);
+    const program = gl && compile(gl, FRAGMENT);
     const textCanvas = document.createElement("canvas");
     const pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0, last: -1e9 };
     const lens = { x: 0.5, y: 0.62 };
@@ -222,9 +184,20 @@ export function ThermalCity({ sectionRef, headingRef }: Props) {
 
     const uniform = (name: string) => (gl && program ? gl.getUniformLocation(program, name) : null);
     const at = Object.fromEntries(
-      ["uSize", "uCenter", "uSpan", "uPointer", "uLens", "uTime", "uScan", "uThermal", "uLensOn", "uTextShow", "uExhausts", "uShape"].map(
-        (name) => [name, uniform(name)],
-      ),
+      [
+        "uSize",
+        "uCenter",
+        "uSpan",
+        "uPointer",
+        "uLens",
+        "uTime",
+        "uScan",
+        "uThermal",
+        "uLensOn",
+        "uTextShow",
+        "uExhausts",
+        "uShape",
+      ].map((name) => [name, uniform(name)]),
     );
 
     const upload = (unit: number, name: string, source: TexImageSource, mipmaps: boolean) => {

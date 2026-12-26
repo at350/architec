@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
-import { Archivo } from "next/font/google";
+import { Geist } from "next/font/google";
 import { connection } from "next/server";
 
 import "./globals.css";
 import { Navbar } from "@/components/ui/Navbar";
 import { AuditProvider } from "@/context/AuditContext";
 
-const archivo = Archivo({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-});
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 
 export const metadata: Metadata = {
   // Chats and social media need the full address of the preview image.
@@ -31,7 +27,7 @@ export default async function RootLayout({
   await connection();
 
   return (
-    <html lang="en" className={archivo.variable} data-scroll-behavior="smooth">
+    <html lang="en" className={geist.variable} data-scroll-behavior="smooth">
       <body>
         <a href="#main" className="skip-link">
           Skip to content

@@ -76,6 +76,7 @@ export function MonthlyEnergyChart({ months, baseload, fuelName = "Gas" }: Props
                 onBlur={() => setActive(null)}
               >
                 <span
+                  data-bar
                   className={`flex w-[68%] max-w-11 flex-col gap-0.5 transition-opacity ${active !== null && active !== index ? "opacity-45" : ""}`}
                   style={{ height: `${(row.totalKbtu / top) * 100}%` }}
                 >

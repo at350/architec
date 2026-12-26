@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Map, { Marker } from "@vis.gl/react-maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -79,12 +79,12 @@ const stageToIndex: Record<AuditStatus["stage"], number> = {
 
 export default function AuditWizard() {
   const router = useRouter();
-  const { buildingInfo, setBuildingInfo, setAuditId, setAuditResults } = useAudit();
+  const { startAddress, setStartAddress, buildingInfo, setBuildingInfo, setAuditId, setAuditResults } = useAudit();
 
   const [activeStep, setActiveStep] = useState(0);
-  const [addressSearch, setAddressSearch] = useState("");
+  const [addressSearch, setAddressSearch] = useState(startAddress);
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
-  const [isSearchingLocation, setIsSearchingLocation] = useState(false);
+  const [isSearchingLocation, setIsSearchingLocation] = useState(startAddress !== "");
   const [locationError, setLocationError] = useState("");
   const [mapFailed, setMapFailed] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -101,7 +101,7 @@ export default function AuditWizard() {
   const isOpenRef = useRef(false);
   const hasStartedRef = useRef(false);
   const [showStepError, setShowStepError] = useState(false);
-  const skipNextAutocompleteRef = useRef(false);
+  const skipNextAutocompleteRef = useRef(startAddress !== "");
   const cancelAutocompleteRef = useRef<() => void>(() => {});
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
@@ -176,11 +176,14 @@ export default function AuditWizard() {
 
     // A late answer to the typed text must not replace the answer to the button.
     cancelAutocompleteRef.current();
+    setLocationError("");
+    setIsSearchingLocation(true);
+    await findAddress(addressSearch.trim());
+  };
 
+  const findAddress = async (address: string) => {
     try {
-      setLocationError("");
-      setIsSearchingLocation(true);
-      const features = await searchLocations(addressSearch.trim(), true);
+      const features = await searchLocations(address, true);
 
       if (features.length === 1) {
         selectLocation(features[0]);
@@ -199,6 +202,15 @@ export default function AuditWizard() {
       setIsSearchingLocation(false);
     }
   };
+
+  // The visitor typed the address on the home page.
+  const findStartAddress = useEffectEvent(() => {
+    if (startAddress) {
+      setStartAddress("");
+      void findAddress(startAddress);
+    }
+  });
+  useEffect(() => findStartAddress(), []);
 
   const followAudit = useCallback(async (auditId: string) => {
     setLostAuditId(null);

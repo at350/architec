@@ -108,3 +108,30 @@ for (const path of ["/", "/audit", "/results?demo=1", "/report?demo=1", "/no-suc
     await page.close();
   });
 }
+
+test("the audit starts with the address from the home page", async ({ page }) => {
+  await page.goto("/");
+  const address = page.getByLabel("Address of your building").first();
+  await address.fill("100 Example Street");
+  await address.press("Enter");
+  await page.waitForURL("**/audit");
+  await expect(page.getByText("Selected: Test Tower, 100 Example Street, Chicago, Illinois 60606")).toBeVisible();
+});
+
+test("a visitor opens a fix on the home page", async ({ page }) => {
+  await page.goto("/");
+  const boilers = page.getByRole("button", { name: /Boilers/ });
+  await boilers.click();
+  await expect(boilers).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /Fan schedules/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("$141,000 to $422,500")).toBeVisible();
+});
+
+test("the table of monthly numbers does not make the home page too wide on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByText("Show the numbers").click();
+  await expect(page.getByRole("table")).toBeVisible();
+  const extraWidth = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(extraWidth).toBe(0);
+});

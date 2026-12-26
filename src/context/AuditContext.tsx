@@ -21,6 +21,10 @@ interface AuditContextType {
   currentStep: Step;
   setCurrentStep: (step: Step) => void;
   
+  // The address from the home page. The audit page searches for it one time.
+  startAddress: string;
+  setStartAddress: (address: string) => void;
+
   // Data state
   buildingInfo: BuildingInfo;
   setBuildingInfo: (info: Partial<BuildingInfo>) => void;
@@ -69,6 +73,7 @@ const AuditContext = createContext<AuditContextType | undefined>(undefined);
 
 export function AuditProvider({ children }: { children: ReactNode }) {
   const [currentStep, setCurrentStep] = useState<Step>("location");
+  const [startAddress, setStartAddress] = useState("");
   const [buildingInfo, setBuildingInfoState] = useState<BuildingInfo>(defaultBuildingInfo);
   const [utilityReadings, setUtilityReadings] = useState<UtilityReading[]>([]);
   const [analysisResults, setAnalysisResults] = useState<AnalysisResults | null>(null);
@@ -123,6 +128,8 @@ export function AuditProvider({ children }: { children: ReactNode }) {
       value={{
         currentStep,
         setCurrentStep,
+        startAddress,
+        setStartAddress,
         buildingInfo,
         setBuildingInfo,
         utilityReadings,
