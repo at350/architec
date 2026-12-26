@@ -33,7 +33,8 @@ const DEFAULT_ROOF_CALIBRATION = {
 export default function Audit3DView() {
   const { analysisResults, auditId, buildingInfo } = useAudit();
   const [data, setData] = useState<VisualizationSceneResponse | null>(null);
-  const [error, setError] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [hovered, setHovered] = useState<HoverCard | null>(null);
   const scenario: VisualizationScenario = "current";
   const overlay = "solar" as VisualizationOverlayMode;
@@ -49,20 +50,18 @@ export default function Audit3DView() {
 
     let active = true;
     async function loadVisualization() {
-      setError("");
-
       try {
         const response = await fetch(`/api/audits/${auditId}/visualization`, { cache: "no-store" });
         if (!response.ok) {
-          throw new Error((await response.json()).error || "The 3D view did not load.");
+          throw new Error(`Status ${response.status}`);
         }
         const payload = (await response.json()) as VisualizationSceneResponse;
         if (active) {
           setData(payload);
         }
-      } catch (fetchError) {
+      } catch {
         if (active) {
-          setError(fetchError instanceof Error ? fetchError.message : "The 3D view did not load.");
+          setFailed(true);
         }
       }
     }
@@ -72,7 +71,7 @@ export default function Audit3DView() {
     return () => {
       active = false;
     };
-  }, [auditId]);
+  }, [attempt, auditId]);
 
   const thermalSurfaces = useMemo(() => {
     if (!data) {
@@ -97,8 +96,6 @@ export default function Audit3DView() {
     return null;
   }
 
-  const statusText = error || (data ? "" : "Loading the building");
-
   return (
     <main className="mx-auto max-w-[80rem] px-5 pb-24 pt-10 sm:px-8 lg:pt-14">
       <div className="flex flex-wrap items-end justify-between gap-6">
@@ -113,7 +110,7 @@ export default function Audit3DView() {
 
       <div className="mt-10 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="panel h-[min(42rem,75vh)] overflow-hidden">
-          {data && !statusText ? (
+          {data ? (
             <BuildingMapScene
               data={data}
               scenario={scenario}
@@ -124,14 +121,30 @@ export default function Audit3DView() {
               onHoverChange={setHovered}
             />
           ) : (
-            <p role="status" className="flex h-full items-center justify-center p-8 text-center text-body">
-              {statusText}
-            </p>
+            <div role="status" className="flex h-full flex-col items-center justify-center p-8 text-center text-body">
+              {failed ? (
+                <>
+                  <p>The 3D view did not load. Check your internet connection, then try again.</p>
+                  <button
+                    type="button"
+                    className="btn-secondary mt-6"
+                    onClick={() => {
+                      setFailed(false);
+                      setAttempt((count) => count + 1);
+                    }}
+                  >
+                    Try again
+                  </button>
+                </>
+              ) : (
+                <p>Loading the building</p>
+              )}
+            </div>
           )}
         </div>
 
         <div className="space-y-5">
-          {data && !statusText && (
+          {data && (
             <section className="panel p-5" aria-live="polite">
               <h2 className="font-semibold">{hovered?.title ?? "Point at the roof or a wall"}</h2>
               <p className="mt-1 text-body">{hovered?.detail ?? "The numbers for that part show here. Drag to turn the building."}</p>

@@ -62,6 +62,8 @@ type LocationSuggestion = {
   center: [number, number];
 };
 
+const SEARCH_FAILED = "The address search did not answer. Check your internet connection, then try again.";
+
 const stageToIndex: Record<AuditStatus["stage"], number> = {
   created: 0,
   queued: 0,
@@ -114,10 +116,11 @@ export default function AuditWizard() {
       signal,
       cache: "no-store",
     });
-    const data = await response.json();
+    // A proxy can answer with an HTML error page.
+    const data = await response.json().catch(() => null);
 
-    if (!response.ok) {
-      throw new Error(data.error || "Location search failed");
+    if (!response.ok || data === null) {
+      throw new VisitorError(data?.error || SEARCH_FAILED);
     }
 
     return (data.features ?? []) as LocationSuggestion[];
@@ -197,7 +200,7 @@ export default function AuditWizard() {
           : "No address found. Type the street number, the street, and the city.",
       );
     } catch (error) {
-      setLocationError(error instanceof Error ? error.message : "Location search failed");
+      setLocationError(error instanceof VisitorError ? error.message : SEARCH_FAILED);
     } finally {
       setIsSearchingLocation(false);
     }

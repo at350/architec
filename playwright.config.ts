@@ -29,7 +29,16 @@ export default defineConfig({
     {
       command: `${process.env.PYTHON || ".venv/bin/python"} -m uvicorn backend.app.main:app --port ${BACKEND_PORT}`,
       // Empty keys: the audit must work without AI and without NOAA, and a test must not cost money.
-      env: { ANTHROPIC_API_KEY: "", NOAA_API_TOKEN: "", DATABASE_URL: "", SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_URL: "" },
+      env: {
+        ANTHROPIC_API_KEY: "",
+        NOAA_API_TOKEN: "",
+        DATABASE_URL: "",
+        SUPABASE_URL: "",
+        NEXT_PUBLIC_SUPABASE_URL: "",
+        // All tests are one visitor.
+        ARCHITEC_DAILY_AUDITS_PER_VISITOR: "0",
+        ARCHITEC_DAILY_NEW_AUDITS_PER_VISITOR: "0",
+      },
       port: BACKEND_PORT,
     },
     {
