@@ -223,6 +223,7 @@ Rules:
 - Confidence must be an integer from 1 to 5.
 - evidence_months must contain one or more explicit YYYY-MM months from the context when possible.
 - signals should name the statistical drivers used.
+- Do not state or estimate savings amounts. They are calculated later.
 
 Structured context:
 {json.dumps(context, indent=2)}
@@ -272,6 +273,8 @@ Rules:
 - Favor diverse measures across different end uses.
 - priority 1 is the most important measure.
 - rationale should explain why the selected measure fits the observed statistics.
+- The savings in the catalog are first estimates for each measure alone. Use them only to compare measures. The final amounts are smaller, because measures that save the same energy overlap.
+- Do not state savings, costs, paybacks or totals in rationale.
 
 Structured audit context:
 {json.dumps(context, indent=2)}
@@ -333,6 +336,7 @@ You are a licensed professional engineer writing a preliminary commercial buildi
 Rules:
 - Use only the supplied statistics and recommendation data.
 - Do not invent new numeric values.
+- The savings in "recommendations" are final. The overlap between the measures is already removed, and annualSavingsOpportunity in "analysis" is their sum. Use only these savings amounts.
 - Peer percentile is an efficiency rank: a higher percentile means the building uses LESS energy than more of its peers.
 - Explain what the numbers mean in practical operating terms.
 - Keep the report grounded and specific to this building.
@@ -1055,7 +1059,6 @@ def _build_reasoning_context(
             "heating_percent": analysis.heatingPercent,
             "cooling_percent": analysis.coolingPercent,
             "baseload_percent": analysis.baseloadPercent,
-            "annual_savings_opportunity_usd": analysis.annualSavingsOpportunity,
             "prism": analysis.prism.model_dump(),
         },
         "peer": peer.model_dump(),
