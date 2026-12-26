@@ -44,7 +44,7 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 1.5rem;
+  scroll-padding-top: 5rem;
 }
 
 body {
@@ -117,6 +117,13 @@ body {
       display: block;
       width: fit-content;
       margin-inline: auto;
+    }
+  }
+
+  /* A phone on its side. */
+  @media (max-height: 26rem) and (min-aspect-ratio: 4/5) {
+    .city-heading {
+      font-size: min(10.4vw, 19svh);
     }
   }
 
@@ -211,6 +218,35 @@ body {
     opacity: 0.4;
   }
 
+  /* An answer opens smoothly in browsers that can do it, and at once in others. */
+  .smooth-details {
+    interpolate-size: allow-keywords;
+  }
+
+  .smooth-details::details-content {
+    block-size: 0;
+    overflow: hidden;
+    transition:
+      block-size 260ms ease-out,
+      content-visibility 260ms allow-discrete;
+  }
+
+  .smooth-details[open]::details-content {
+    block-size: auto;
+  }
+
+  /* The bars grow when the visitor scrolls to the chart. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .grow-bars [data-bar] {
+        transform-origin: bottom;
+        animation: grow-bar linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 32%;
+      }
+    }
+  }
+
   .text-link {
     text-decoration: underline;
     text-decoration-thickness: 1px;
@@ -242,6 +278,12 @@ body {
 
   .field[aria-invalid="true"] {
     border-color: var(--heat-text);
+  }
+}
+
+@keyframes grow-bar {
+  from {
+    transform: scaleY(0.12);
   }
 }
 

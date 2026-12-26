@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 
+import { AddressStart } from "@/components/site/AddressStart";
 import { ThermalCity } from "@/components/site/ThermalCity";
 
 export function CityHero() {
@@ -11,7 +12,7 @@ export function CityHero() {
 
   return (
     <section ref={sectionRef} className="group/city relative h-[230svh] bg-ink text-white">
-      <div className="sticky top-0 h-svh min-h-[34rem] overflow-hidden">
+      <div className="sticky top-0 h-svh min-h-[34rem] [@media(max-height:26rem)]:min-h-0 overflow-hidden">
         <ThermalCity sectionRef={sectionRef} headingRef={headingRef} />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-ink from-3% via-ink/60 to-transparent max-lg:h-[58%] max-lg:via-ink/75" />
 
@@ -28,21 +29,17 @@ export function CityHero() {
         </h1>
 
         <div data-intro className="city-intro absolute inset-x-0 bottom-0">
-          <div className="mx-auto max-w-[80rem] px-5 pb-8 sm:px-8 sm:pb-12">
-            <p className="max-w-lg text-lg leading-relaxed [@media(max-height:38rem)]:text-base">
+          <div className="mx-auto max-w-[80rem] px-5 pb-8 sm:px-8 sm:pb-12 [@media(max-height:26rem)]:pb-4">
+            <p className="max-w-lg text-lg leading-relaxed [@media(max-height:38rem)]:text-base [@media(max-height:26rem)]:hidden">
               Architec is a free energy audit for commercial buildings. Upload a year of utility bills and get a list of
               fixes, with what each one costs and how much it saves.
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/audit" className="btn-primary">
-                Start an audit
+            <AddressStart className="mt-6" />
+            <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
+              <Link href="/results?demo=1" className="text-link">
+                See an example audit
               </Link>
-              <Link href="/results?demo=1" className="btn-secondary">
-                See an example
-              </Link>
-            </div>
-            <p className="mt-5 text-white/80 [@media(max-height:38rem)]:hidden">
-              No account needed. PDFs and photos of bills both work.
+              <span className="text-white/80 [@media(max-height:38rem)]:hidden">No account needed</span>
             </p>
           </div>
         </div>
