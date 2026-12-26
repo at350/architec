@@ -63,3 +63,4 @@ next-env.d.ts
 !/backend/data/climate_normals_1991_2020.csv
 !/backend/data/iecc_climate_zones.csv
 !/backend/data/grid_regions.csv
+!/backend/data/comstock_upgrade_savings.csv
