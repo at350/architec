@@ -16,7 +16,7 @@ from .analytics.annual import (
     missing_calendar_months,
 )
 from .analytics.anomaly import detect_anomalies
-from .analytics.costs import electric_gas_price_ratio, fill_missing_costs, fuel_costs
+from .analytics.costs import electric_gas_price_ratio, fill_missing_costs, fuel_costs, unusual_price_warning
 from .analytics.emissions import electricity_tons, fuel_tons, nearest_grid_region
 from .analytics.fuels import fuel_mix, is_delivery, spread_deliveries
 from .analytics.peer import PeerClusterService
@@ -133,6 +133,9 @@ class AuditPipeline:
                     "The comparison data has no apartment buildings. The rank compares this building with "
                     "commercial buildings of all types, so it is only an approximate value."
                 )
+            price_warning = unusual_price_warning(normalized)
+            if price_warning:
+                warnings.append(price_warning)
             mix = fuel_mix(normalized)
             peer = self.peer_service.assign(
                 building,

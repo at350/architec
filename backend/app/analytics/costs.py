@@ -20,6 +20,9 @@ AVERAGE_USD_PER_THERM = 10.98 / 10.4
 PUBLISHED_USD_PER_THERM = {"fuel_oil": 2.007, "propane": 1.796, "steam": 4303 / 305 / 10}
 PUBLISHED_PRICE_YEARS = {"fuel_oil": 2024, "propane": 2024, "steam": 2018}
 FUEL_NAMES = {"fuel_oil": "fuel oil", "propane": "propane", "steam": "steam"}
+# Assumption: a price that is this far from the U.S. average is a reading or typing error, such as a missing digit.
+LOWEST_PRICE_LEVEL = 0.2
+HIGHEST_PRICE_LEVEL = 5.0
 # A ratio out of this range is probably a reading error.
 LOWEST_PRICE_RATIO = 0.5
 HIGHEST_PRICE_RATIO = 20.0
@@ -49,6 +52,23 @@ def fuel_costs(reading: OCRReading | NormalizedUtilityReading) -> tuple[float | 
     if reading.kwh <= 0:
         return None, reading.cost
     return reading.electric_cost, reading.gas_cost
+
+
+def unusual_price_warning(readings: Iterable[NormalizedUtilityReading]) -> str | None:
+    """Return a warning if the cost on the bills does not agree with the energy use."""
+    cost = usual_cost = 0.0
+    for reading in readings:
+        gas = max(reading.therms - sum(reading.other_fuels.values()), 0)
+        cost += reading.cost
+        usual_cost += reading.kwh * AVERAGE_USD_PER_KWH + gas * AVERAGE_USD_PER_THERM
+        usual_cost += sum(therms * PUBLISHED_USD_PER_THERM[fuel] for fuel, therms in reading.other_fuels.items())
+    if usual_cost <= 0 or LOWEST_PRICE_LEVEL <= cost / usual_cost <= HIGHEST_PRICE_LEVEL:
+        return None
+    level = "low" if cost < usual_cost else "high"
+    return (
+        f"The cost on the bills is very {level} for this energy use. Make sure that the costs are correct, "
+        "because the savings and the payback times depend on them."
+    )
 
 
 def fill_missing_costs(readings: list[Reading], warnings: list[str]) -> list[Reading]:
