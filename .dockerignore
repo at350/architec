@@ -2,6 +2,7 @@
 .env*
 **/uploads
 **/*.db
+ai_recordings
 gemini_recordings
 weather_recordings
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-RECORDINGS_DIR = REPO_ROOT / "gemini_recordings"
+RECORDINGS_DIR = REPO_ROOT / "ai_recordings"
 
 
 def fixture_path(operation: str) -> Path:
@@ -19,8 +19,8 @@ def load_response_text(operation: str) -> str:
     path = fixture_path(operation)
     if not path.is_file():
         raise FileNotFoundError(
-            f"Gemini fixture missing for {operation!r} at {path}. "
-            "Run once with PROD=true and ARCHITEC_RECORD_GEMINI=true to record."
+            f"AI recording missing for {operation!r} at {path}. "
+            "Run once with PROD=true and ARCHITEC_RECORD_AI=true to record."
         )
     envelope = json.loads(path.read_text(encoding="utf-8"))
     text = envelope.get("response_text")
@@ -30,7 +30,7 @@ def load_response_text(operation: str) -> str:
 
 
 def recording_enabled() -> bool:
-    return os.getenv("ARCHITEC_RECORD_GEMINI", "").strip().lower() in ("1", "true", "yes", "on")
+    return os.getenv("ARCHITEC_RECORD_AI", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def save_recording(

@@ -160,7 +160,7 @@ class AuditPipelineTests(unittest.TestCase):
         ocr.extract.return_value.readings = []
         text = self.failure_text(ocr)
         self.assertIn("PDF bills", text)
-        self.assertNotIn("GEMINI", text)
+        self.assertNotIn("ANTHROPIC", text)
 
 
 class SeparateBillTests(unittest.TestCase):
