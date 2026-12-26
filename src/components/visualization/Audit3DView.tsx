@@ -171,8 +171,12 @@ export default function Audit3DView() {
                 <h2 className="font-semibold">Heat loss through the walls and roof</h2>
                 <dl className="mt-3 space-y-2">
                   <Row label="Highest loss" value={`${thermalPeak.toFixed(1)} W/m²`} />
-                  <Row label="Heating" value={`${analysisResults.heatingPercent}% of energy`} />
-                  <Row label="Cooling" value={`${analysisResults.coolingPercent}% of energy`} />
+                  {analysisResults.prism?.modeled_months.length !== 0 && (
+                    <>
+                      <Row label="Heating" value={`${analysisResults.heatingPercent}% of energy`} />
+                      <Row label="Cooling" value={`${analysisResults.coolingPercent}% of energy`} />
+                    </>
+                  )}
                 </dl>
                 <p className="mt-4 text-sm text-body">
                   An estimate from the age and shape of the building. It is not a measurement.

@@ -21,7 +21,7 @@ const SECTIONS = [
     title: "The effect of the weather",
     paragraphs: [
       "The audit gets daily temperatures from a NOAA weather station near the building. If there are no records for a month, it uses the 30-year average (1991 to 2020) and shows a warning.",
-      "It then divides your energy into three parts: energy for heating, energy for cooling, and energy that the building uses in all weather. It tests outdoor temperatures from 45 °F to 75 °F as the point where heating and cooling start, and keeps the one that agrees best with your bills.",
+      "It then divides your energy into three parts: energy for heating, energy for cooling, and energy that the building uses in all weather. It tests outdoor temperatures from 45 °F to 75 °F as the point where heating and cooling start, and keeps the one that agrees best with your bills. This needs bills for six months or more.",
       "A month is unusual if its energy use is far from the value for its weather. The difference must also be 10% or more of an average month.",
     ],
   },

@@ -26,7 +26,10 @@ export function formatEmissions(
 }
 
 /** How well the weather explains the bills. Months in `unusual` are not part of the weather model. */
-export function describeWeatherFit(difference: number | null | undefined, unusual: string[]) {
+export function describeWeatherFit(difference: number | null | undefined, unusual: string[], hasModel = true) {
+  if (!hasModel) {
+    return "There are too few bills to show how much energy depends on the weather. Six months or more are necessary.";
+  }
   const months =
     unusual.length > 0
       ? `Look at ${unusual.map((month) => formatMonth(month, true)).join(", ")}. The weather does not explain the energy use. `

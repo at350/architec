@@ -7,8 +7,8 @@ import { formatMoney, formatMonth } from "@/lib/format";
 
 type Props = {
   months: MonthlyBreakdown[];
-  /** The energy that the building uses each month in any weather, in kBtu. */
-  baseload: number;
+  /** The energy that the building uses each month in any weather, in kBtu. Null if it is not known. */
+  baseload: number | null;
   /** "Fuels" for a building that uses fuel oil, propane or steam. */
   fuelName?: string;
 };
@@ -37,15 +37,15 @@ export function MonthlyEnergyChart({ months, baseload, fuelName = "Gas" }: Props
     useMillions ? `${toMillion(kbtu)} million kBtu` : `${Math.round(kbtu).toLocaleString("en-US")} kBtu`;
 
   const rows = months.map((month) => {
-    const base = Math.min(month.totalKbtu, baseload);
+    const base = baseload === null ? month.totalKbtu : Math.min(month.totalKbtu, baseload);
     return { ...month, base, weather: Math.max(month.totalKbtu - base, 0) };
   });
 
   return (
     <figure>
       <figcaption className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-body">
-        <Key color="var(--chart-base)" label="Always on" />
-        <Key color="var(--chart-weather)" label="Changes with the season" />
+        <Key color="var(--chart-base)" label={baseload === null ? "Energy use" : "Always on"} />
+        {baseload !== null && <Key color="var(--chart-weather)" label="Changes with the season" />}
         {hasFlag && <Key color="var(--chart-flag)" label="Flagged month" />}
       </figcaption>
 

@@ -358,7 +358,10 @@ class AuditPipeline:
             billed = 12 - len(missing)
             message = f"The bills cover {billed} of 12 calendar months. The yearly results include estimates for the other months."
             if billed < MIN_MONTHS_FOR_WEATHER_MODEL:
-                message += " With so few months, the results are not reliable. Upload more bills."
+                message += (
+                    " With so few months, the results are not reliable, and the audit cannot separate heating, cooling "
+                    "and constant use. Upload more bills."
+                )
             warnings.append(message)
         gas = "fuel" if any(reading.other_fuels for reading in readings) else "gas"
         for fuel, months in (
