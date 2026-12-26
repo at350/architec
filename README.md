@@ -110,6 +110,8 @@ npx playwright install chromium
 npm run test:browser
 ```
 
+The "Live AI test" workflow does an audit of 12 invented bills with the real Claude API, and shows its cost. Start it in the Actions tab, or add the label `live-ai-test` to a pull request. It needs the repository secret `ANTHROPIC_API_KEY`.
+
 To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.
 
 ## License

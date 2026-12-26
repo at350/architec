@@ -1,0 +1,33 @@
+name: Live AI test
+
+# Uses the Claude API and costs money. It runs only when a person starts it, or when a pull request
+# gets the label "live-ai-test". Remove the label and add it again to run it again.
+# It needs the repository secret ANTHROPIC_API_KEY. GitHub does not give it to pull requests from forks.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-ai-test
+
+jobs:
+  audit:
+    name: Audit 12 scanned bills
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'live-ai-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r backend/requirements.txt
+      - run: python -m backend.scripts.live_ai_test
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
