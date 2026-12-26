@@ -28,6 +28,8 @@ This project uses a Next.js version with changes from earlier versions. Read the
 4. Run the checks in the [README](README.md#checks). CI runs the same checks.
 5. Open a pull request. Tell what changes for a visitor, and how you tested it.
 
+Your contribution gets the same [MIT license](LICENSE) as the project.
+
 ## Rules for audit results
 
 People use the results to decide how to spend money.

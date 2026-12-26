@@ -110,5 +110,9 @@ npm run test:browser
 
 To run the database tests with Postgres too, set `TEST_DATABASE_URL`. The tests delete the `architec` schema of that database, so use an empty one.
 
+## License
+
+Architec has the [MIT license](LICENSE).
+
 ---
 *Made for WildHacks 2026, with help from Claude Code and Appifex AI.*
