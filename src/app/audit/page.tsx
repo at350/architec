@@ -238,6 +238,10 @@ export default function AuditWizard() {
         setLostAuditId(auditId);
         return;
       }
+      // The visitor went to a different page. The message shows when they come back.
+      if (!isOpenRef.current) {
+        return;
+      }
       forgetRunningAudit();
       setAnalysisError(messageForError(error));
       setIsSubmitting(false);
@@ -685,7 +689,15 @@ export default function AuditWizard() {
               </fieldset>
               {billSource === "files" ? (
                 <>
-                  <FileUpload files={files} onFilesChange={setFiles} maxFiles={24} />
+                  <FileUpload
+                    files={files}
+                    onFilesChange={(changed) => {
+                      setFiles(changed);
+                      // The message was about the files from before.
+                      setAnalysisError("");
+                    }}
+                    maxFiles={24}
+                  />
                   <p className="mt-7 max-w-xl text-body">
                     Architec uses your bills only for this audit. They are not used to train public models.
                   </p>
