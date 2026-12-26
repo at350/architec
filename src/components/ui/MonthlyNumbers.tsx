@@ -50,11 +50,11 @@ export function MonthlyNumbers({
         <caption className="sr-only">Energy use and cost for each month</caption>
         <thead>
           <tr className="align-bottom text-sm">
-            <th className="w-10 pb-2 font-semibold sm:w-auto">
+            <th className="w-9 pb-2 font-semibold sm:w-auto">
               <span className="max-sm:sr-only">Month</span>
             </th>
             {columns.map((column) => (
-              <th key={column.field} className={`pb-2 pl-1 font-semibold sm:w-auto sm:pl-2 ${column.field === "therms" ? "w-[27%]" : ""}`}>
+              <th key={column.field} className={`pb-2 pl-0.5 font-semibold sm:w-auto sm:pl-2 ${column.field === "therms" ? "w-[27%]" : ""}`}>
                 {column.label} <span className="font-normal text-muted">({column.unit})</span>
               </th>
             ))}
@@ -65,12 +65,12 @@ export function MonthlyNumbers({
             const typed = values[month] ?? EMPTY_MONTH;
             return (
               <tr key={month}>
-                <th scope="row" className="whitespace-nowrap py-1 pr-1 text-sm font-normal sm:text-base">
+                <th scope="row" className="whitespace-nowrap py-1 text-sm font-normal sm:pr-1 sm:text-base">
                   {formatMonth(month)} <br className="sm:hidden" />
                   {month.slice(0, 4)}
                 </th>
                 {columns.map(({ field, label }) => (
-                  <td key={field} className="py-1 pl-1 sm:pl-2">
+                  <td key={field} className="py-1 pl-0.5 sm:pl-2">
                     <input
                       type="text"
                       inputMode="decimal"
