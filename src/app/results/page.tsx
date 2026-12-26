@@ -9,9 +9,10 @@ import { PeerComparison } from "@/components/charts/PeerComparison";
 import { DeleteAudit } from "@/components/ui/DeleteAudit";
 import { SampleNotice } from "@/components/ui/SampleNotice";
 import { SavedAuditGate } from "@/components/ui/SavedAuditGate";
+import { UpgradeList } from "@/components/ui/UpgradeList";
 import { useAudit } from "@/context/AuditContext";
 import type { MonthlyBreakdown } from "@/lib/analysis";
-import { describeSourceEnergy, describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal, formatPayback } from "@/lib/format";
+import { describeSourceEnergy, describeWeatherFit, formatEmissions, formatMoney, formatMonth, formatOrdinal } from "@/lib/format";
 import { monthlyCsv } from "@/lib/monthly-csv";
 import { SAMPLE_AUDIT } from "@/lib/sample-audit";
 
@@ -162,33 +163,7 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
           Upgrades, largest savings first
         </h2>
         {upgrades.length > 0 ? (
-          <ol className="mt-6 space-y-8">
-            {upgrades.map((upgrade) => (
-              <li
-                key={upgrade.recommendation_id}
-                className="grid gap-x-8 gap-y-3 md:grid-cols-[minmax(0,1fr)_18rem]"
-              >
-                <div>
-                  <h3 className="text-lg font-semibold">{upgrade.title}</h3>
-                  <p className="mt-1 max-w-2xl leading-relaxed text-body">{upgrade.description}</p>
-                </div>
-                <div>
-                  <p className="tabular text-lg font-semibold">
-                    {formatMoney(upgrade.estimated_savings_usd)} <span className="font-normal text-body">a year</span>
-                  </p>
-                  <div
-                    className="mt-1.5 h-2 rounded-r-[3px] bg-[var(--chart-base)]"
-                    style={{ width: `${(upgrade.estimated_savings_usd / Math.max(upgrades[0].estimated_savings_usd, 1)) * 100}%` }}
-                    aria-hidden
-                  />
-                  <p className="mt-2 text-sm text-body">
-                    Pays back in {formatPayback(upgrade.simple_payback_years).toLowerCase()}. Costs{" "}
-                    {upgrade.estimated_cost_range.replace("-", " to ")}.
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
+          <UpgradeList upgrades={upgrades} />
         ) : (
           <p className="mt-2 text-body">The audit found no upgrades for this building.</p>
         )}
