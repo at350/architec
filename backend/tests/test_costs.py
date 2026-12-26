@@ -13,7 +13,7 @@ class MissingCostTests(unittest.TestCase):
         warnings: list[str] = []
         bills = fill_missing_costs([bill("2025-01", 1000, 0, 200), bill("2025-02", 1500, 0, 0)], warnings)
         self.assertEqual([item.cost for item in bills], [200, 300])
-        self.assertIn("2025-02", warnings[0])
+        self.assertIn("February 2025", warnings[0])
         self.assertIn("your other bills", warnings[0])
 
     def test_uses_average_prices_when_no_bill_has_a_cost(self):

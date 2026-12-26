@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { useAudit } from "@/context/AuditContext";
-import { loadSavedAudit } from "@/lib/saved-audit";
+import { isSavedAuditRunning, loadSavedAudit } from "@/lib/saved-audit";
 
 /** Show a page that needs audit results. After a refresh, get the results from the backend first. */
 export function SavedAuditGate({ children }: { children: ReactNode }) {
@@ -15,6 +15,11 @@ export function SavedAuditGate({ children }: { children: ReactNode }) {
   const hasResults = Boolean(analysisResults);
 
   useEffect(() => {
+    if (isSavedAuditRunning()) {
+      // The visitor left the page during a new calculation, so these results are old. The audit page waits for the new ones.
+      router.replace("/audit");
+      return;
+    }
     if (hasResults) {
       return;
     }

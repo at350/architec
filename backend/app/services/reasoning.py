@@ -16,6 +16,7 @@ from ..analytics.upgrade_costs import (
     tuning_cost,
 )
 from ..config import settings
+from ..months import readable_month, readable_months
 from .ai_log import log_ai_event
 from .ai_recordings import load_response_text, save_recording
 from .claude_client import ask_claude
@@ -40,6 +41,14 @@ SUMMER_MONTHS = {"06", "07", "08", "09"}
 MAX_TOTAL_SAVINGS_SHARE = 0.30
 # The longest useful life of the measures (new light fixtures). A measure with a longer payback never pays back.
 MAX_PAYBACK_YEARS = 20
+
+BUILDING_TYPE_NAMES = {
+    "university": "college or university",
+    "lab": "laboratory",
+    "retail": "retail store",
+    "multifamily": "apartment building",
+    "k12_school": "K-12 school",
+}
 
 END_USES = ["heating", "cooling", "baseload", "demand", "ventilation", "lighting", "whole_building"]
 
@@ -318,7 +327,7 @@ Candidate catalog:
         projection_map = {projection.recommendation_id: projection.model_dump() for projection in financials}
         context = {
             "building": building.model_dump(),
-            "analysis": analysis.model_dump(),
+            "analysis": _analysis_for_prompt(analysis),
             "peer": peer.model_dump(),
             "anomalies": [signal.model_dump() for signal in anomalies],
             "hypotheses": [hypothesis.model_dump() for hypothesis in hypotheses],
@@ -453,7 +462,8 @@ def _deterministic_hypotheses(
                 signals=["load_factor", "peak_kw", "summer_spikiness"],
             )
         )
-    if analysis.baseloadPercent >= 30:
+    has_weather_model = bool(analysis.prism.modeled_months)
+    if has_weather_model and analysis.baseloadPercent >= 30:
         hypotheses.append(
             DiagnosticHypothesis(
                 hypothesis_id=str(uuid.uuid4()),
@@ -477,7 +487,7 @@ def _deterministic_hypotheses(
                 signals=["peer_percentile", "cluster_assignment", "site_eui"],
             )
         )
-    if not hypotheses:
+    if not hypotheses and has_weather_model:
         hypotheses.append(
             DiagnosticHypothesis(
                 hypothesis_id=str(uuid.uuid4()),
@@ -724,7 +734,7 @@ def _retro_commissioning_candidate(building: BuildingProfile, analysis: Analysis
         score=score,
         rationale=(
             f"Retro-commissioning is supported by a {inputs.peer_gap_pct:.1f}% peer EUI gap, anomaly factor "
-            f"{inputs.anomaly_factor:.2f}, and persistent non-weather load that suggests operational drift."
+            f"{inputs.anomaly_factor:.2f}, and {_baseload_text(analysis)}."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -756,8 +766,8 @@ def _ventilation_scheduling_candidate(building: BuildingProfile, analysis: Analy
         dependencies=["Occupancy schedule review", "Airside controls verification"],
         score=score,
         rationale=(
-            f"Ventilation optimization is driven by occupancy mismatch indicators, a baseload share of "
-            f"{analysis.baseloadPercent:.1f}%, and the building’s institutional operating profile."
+            f"Ventilation optimization is based on {_baseload_text(analysis)}, an occupancy of {building.occupancy}%, "
+            f"and {building.operatingHours} operating hours each week."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -822,8 +832,8 @@ def _steam_distribution_candidate(building: BuildingProfile, analysis: AnalysisR
         dependencies=["Distribution survey", "Steam or hot-water maintenance log review"],
         score=score,
         rationale=(
-            "Distribution losses are a credible issue because the building has high annual gas spend, older infrastructure, "
-            "and an institutional load profile where central heating distribution matters."
+            f"Distribution losses are possible because the building is from {building.yearBuilt} "
+            f"and spends ${inputs.annual_gas_cost:,.0f} each year on heating fuels."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -887,7 +897,7 @@ def _lighting_candidate(building: BuildingProfile, analysis: AnalysisResults, in
         score=score,
         rationale=(
             f"Lighting measures are supported by a lighting factor of {inputs.lighting_factor:.2f} for {building.lightingType} systems "
-            f"and a modeled baseload share of {analysis.baseloadPercent:.1f}%."
+            f"and {_baseload_text(analysis)}."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -918,7 +928,8 @@ def _plug_process_candidate(building: BuildingProfile, analysis: AnalysisResults
         dependencies=["Equipment runtime inventory", "Stakeholder sign-off for shutdown strategy"],
         score=score,
         rationale=(
-            "Plug/process management is justified when persistent non-weather electric load remains high in an institutional building with lab-like or specialty equipment density."
+            f"Plug and process management is based on {_baseload_text(analysis)}. "
+            "Equipment that runs all the time is part of this use."
         ),
         estimated_cost_range=cost_range,
         estimated_savings_kwh=savings_kwh,
@@ -932,7 +943,7 @@ def _source_energy_lines(peer: PeerClusterAssignment) -> list[str]:
     if peer.source_eui is None:
         return []
     return [
-        f"- Source EUI: {peer.source_eui:.1f} kBtu/ft², {peer.source_percentile:.1f}th percentile. "
+        f"- Source EUI: {peer.source_eui:.1f} kBtu/ft², {_ordinal(peer.source_percentile)} percentile. "
         f"The typical similar building has {peer.source_median_eui:.1f}. Source energy includes the losses at power plants."
     ]
 
@@ -947,6 +958,42 @@ def _emissions_lines(analysis: AnalysisResults) -> list[str]:
         f"{analysis.gasEmissionsTons:,.1f} from {fuel}). Source: U.S. EPA eGRID2023, region {analysis.gridRegion}, "
         "and EPA GHG Emission Factors Hub 2025."
     ]
+
+
+def _ordinal(percentile: float) -> str:
+    """1st, 2nd, 3rd, 11th. The limits are the same as on the results page."""
+    value = min(99, max(1, round(percentile)))
+    suffix = "th" if 11 <= value <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(value % 10, "th")
+    return f"{value}{suffix}"
+
+
+def _money(value: float) -> str:
+    return f"{'-' if round(value) < 0 else ''}${abs(value):,.0f}"
+
+
+def _baseload_text(analysis: AnalysisResults) -> str:
+    if not analysis.prism.modeled_months:
+        return "the energy use on the bills"
+    return f"a baseload share of {analysis.baseloadPercent:.1f}%"
+
+
+def _end_use_lines(analysis: AnalysisResults) -> list[str]:
+    if not analysis.prism.modeled_months:
+        return ["- There are too few monthly bills to separate heating, cooling and constant use."]
+    return [
+        f"- Heating share: {analysis.heatingPercent:.1f}%",
+        f"- Cooling share: {analysis.coolingPercent:.1f}%",
+        f"- Baseload share: {analysis.baseloadPercent:.1f}%",
+    ]
+
+
+def _analysis_for_prompt(analysis: AnalysisResults) -> dict[str, object]:
+    """The analysis without the end-use shares if there are too few bills to calculate them."""
+    if analysis.prism.modeled_months:
+        return analysis.model_dump()
+    return analysis.model_dump(
+        exclude={"prism", "heatingPercent", "coolingPercent", "baseloadPercent", "estimatedBaseload"}
+    )
 
 
 def _weather_model_lines(analysis: AnalysisResults) -> list[str]:
@@ -972,19 +1019,17 @@ def _deterministic_markdown(
     lines = [
         "# Executive Summary",
         f"- Property: {building.address}",
-        f"- Building type: {building.buildingType}",
+        f"- Building type: {BUILDING_TYPE_NAMES.get(building.buildingType, building.buildingType)}",
         f"- Site EUI: {analysis.siteEUI:.1f} kBtu/ft²",
-        f"- Peer percentile: {analysis.peerPercentile:.1f}th percentile within {peer.archetype_label}",
+        f"- Efficiency rank: {_ordinal(analysis.peerPercentile)} percentile of similar buildings ({peer.archetype_label}), where 100th is best",
         *_source_energy_lines(peer),
         f"- Estimated annual savings opportunity: ${analysis.annualSavingsOpportunity:,.0f}",
         "",
         "## Energy Use Breakdown",
-        f"- Heating share: {analysis.heatingPercent:.1f}%",
-        f"- Cooling share: {analysis.coolingPercent:.1f}%",
-        f"- Baseload share: {analysis.baseloadPercent:.1f}%",
-        f"- Peak month: {analysis.peakMonth}",
-        f"- Lowest month: {analysis.lowestMonth}",
-        f"- Flagged anomaly months: {', '.join(flagged_months) if flagged_months else 'None'}",
+        *_end_use_lines(analysis),
+        f"- Peak month: {readable_month(analysis.peakMonth)}",
+        f"- Lowest month: {readable_month(analysis.lowestMonth)}",
+        f"- Flagged anomaly months: {readable_months(flagged_months) or 'None'}",
         *_emissions_lines(analysis),
         *_weather_model_lines(analysis),
         "",
@@ -993,7 +1038,7 @@ def _deterministic_markdown(
     for hypothesis in hypotheses:
         lines.append(
             f"- **{hypothesis.title}** (confidence {hypothesis.confidence}/5): {hypothesis.description} "
-            f"Evidence months: {', '.join(hypothesis.evidence_months) or 'n/a'}."
+            f"Evidence months: {readable_months(hypothesis.evidence_months) or 'n/a'}."
         )
     lines.append("")
     lines.append("## Prioritized ECMs")
@@ -1004,7 +1049,7 @@ def _deterministic_markdown(
             f"- **{recommendation.title}**: {recommendation.description} "
             f"Estimated annual savings ${recommendation.estimated_savings_usd:,.0f}, "
             f"simple payback {projection.simple_payback_years or 'n/a'} years, "
-            f"10-year NPV ${projection.npv_10y:,.0f}. "
+            f"10-year NPV {_money(projection.npv_10y)}. "
             f"Model basis: {recommendation.rationale}"
         )
     lines.append("")
@@ -1055,11 +1100,17 @@ def _build_reasoning_context(
             "peak_month": analysis.peakMonth,
             "lowest_month": analysis.lowestMonth,
             "seasonal_variation": analysis.seasonalVariation,
-            "estimated_baseload_kbtu_per_month": analysis.estimatedBaseload,
-            "heating_percent": analysis.heatingPercent,
-            "cooling_percent": analysis.coolingPercent,
-            "baseload_percent": analysis.baseloadPercent,
-            "prism": analysis.prism.model_dump(),
+            **(
+                {
+                    "estimated_baseload_kbtu_per_month": analysis.estimatedBaseload,
+                    "heating_percent": analysis.heatingPercent,
+                    "cooling_percent": analysis.coolingPercent,
+                    "baseload_percent": analysis.baseloadPercent,
+                    "prism": analysis.prism.model_dump(),
+                }
+                if analysis.prism.modeled_months
+                else {"note": "There are too few monthly bills to separate heating, cooling and baseload."}
+            ),
         },
         "peer": peer.model_dump(),
         "flagged_anomalies": flagged,
@@ -1128,7 +1179,8 @@ def _build_recommendation_inputs(
         anomaly_factor=anomaly_factor,
         heating_share=analysis.heatingPercent / 100,
         cooling_share=analysis.coolingPercent / 100,
-        baseload_share=analysis.baseloadPercent / 100,
+        # Without a weather model, all energy is in the baseload. The savings must not depend on that.
+        baseload_share=analysis.baseloadPercent / 100 if analysis.prism.modeled_months else 0.0,
         institutional_factor=institutional_factor,
     )
 

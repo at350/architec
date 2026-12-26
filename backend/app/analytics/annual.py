@@ -5,10 +5,14 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from ..schemas import NormalizedUtilityReading, PrismFit, WeatherMonthFeature
-from .prism import KWH_TO_KBTU, THERMS_TO_KBTU, fit_prism_series, prism_degree_day_terms
+from .prism import (
+    KWH_TO_KBTU,
+    MIN_MONTHS_FOR_WEATHER_MODEL,
+    THERMS_TO_KBTU,
+    fit_prism_series,
+    prism_degree_day_terms,
+)
 
-# With fewer billed months than this, the weather model has too few points to estimate other months.
-MIN_MONTHS_FOR_WEATHER_MODEL = 6
 # Electricity costs about four times as much as gas for the same energy. Used when the bills do not show it.
 ELECTRIC_COST_WEIGHT = 4.0
 

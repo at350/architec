@@ -6,7 +6,14 @@ import numpy as np
 from sklearn.ensemble import IsolationForest
 
 from ..schemas import ChangepointSignal, NormalizedUtilityReading, WeatherMonthFeature
-from .prism import KWH_TO_KBTU, THERMS_TO_KBTU, fit_prism_series, prism_degree_day_terms, reading_to_total_kbtu
+from .prism import (
+    KWH_TO_KBTU,
+    MIN_MONTHS_FOR_WEATHER_MODEL,
+    THERMS_TO_KBTU,
+    fit_prism_series,
+    prism_degree_day_terms,
+    reading_to_total_kbtu,
+)
 
 
 UNUSUAL_SCORE = 2.5
@@ -78,7 +85,7 @@ def _weather_normalized_residual_scores(
     weather: list[WeatherMonthFeature],
     weather_by_month: dict[str, WeatherMonthFeature],
 ) -> np.ndarray:
-    if not readings or not weather:
+    if len(readings) < MIN_MONTHS_FOR_WEATHER_MODEL or not weather:
         return np.zeros(len(readings))
 
     # One very large error pulls the model away from the correct months, so that they look unusual too.

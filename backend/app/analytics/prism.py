@@ -11,6 +11,8 @@ from .degree_days import rebase_degree_days
 
 # Base temperature, baseload, heating slope and cooling slope.
 MODEL_PARAMETERS = 4
+# With fewer months than this, the model agrees with any bills, so its heating and cooling parts mean nothing.
+MIN_MONTHS_FOR_WEATHER_MODEL = 6
 KWH_TO_KBTU = 3.412
 THERMS_TO_KBTU = 100.0
 
@@ -42,12 +44,9 @@ def fit_prism_series(
 ) -> PrismFit:
     excluded = excluded_months or set()
     weather_by_month = {feature.month: feature for feature in weather}
-    filtered_rows = [
-        (month, value, weight)
-        for month, value, weight in rows
-        if month in weather_by_month and month not in excluded
-    ]
-    if len(filtered_rows) < 3:
+    rows_with_weather = [(month, value, weight) for month, value, weight in rows if month in weather_by_month]
+    filtered_rows = [row for row in rows_with_weather if row[0] not in excluded]
+    if len(rows_with_weather) < MIN_MONTHS_FOR_WEATHER_MODEL or len(filtered_rows) < 3:
         return PrismFit(
             base_temperature_f=65,
             r_squared=0,

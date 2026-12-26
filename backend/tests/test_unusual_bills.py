@@ -16,7 +16,7 @@ class UnusualBillTests(unittest.TestCase):
         empty = readings[4].model_copy(update={"kwh": 0, "therms": 0})
         repository = run_audit([*readings[:4], empty, *readings[5:]])
         self.assertAlmostEqual(saved(repository, "save_analysis").totalEnergy / full.totalEnergy, 1, delta=0.03)
-        self.assertTrue(any("2025-05 show no energy use" in warning for warning in warnings_of(repository)))
+        self.assertTrue(any("May 2025 show no energy use" in warning for warning in warnings_of(repository)))
 
     def test_audit_stops_if_no_bill_shows_energy(self):
         with self.assertRaises(AuditInputError):
@@ -28,6 +28,10 @@ class UnusualBillTests(unittest.TestCase):
             with self.subTest(square_feet=square_feet):
                 warnings = warnings_of(run_audit(ocr_readings(), make_building(squareFeet=square_feet)))
                 self.assertIn(text, warnings[0])
+
+    def test_warns_if_no_bill_shows_electricity(self):
+        gas_only = [reading.model_copy(update={"kwh": 0, "peak_kw": None}) for reading in ocr_readings()]
+        self.assertTrue(any("show no electricity." in warning for warning in warnings_of(run_audit(gas_only))))
 
 
 if __name__ == "__main__":

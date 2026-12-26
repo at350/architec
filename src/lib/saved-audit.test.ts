@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { forgetRunningAudit, getRunningAuditId, loadSavedAudit, saveAuditId, saveRunningAuditId } from "./saved-audit.ts";
+import { forgetRunningAudit, getRunningAuditId, isSavedAuditRunning, loadSavedAudit, saveAuditId, saveRunningAuditId } from "./saved-audit.ts";
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -70,4 +70,16 @@ test("remembers the running audit until it ends, apart from the last results", (
   forgetRunningAudit(storage);
   assert.equal(getRunningAuditId(storage), null);
   assert.equal(storage.items.size, 1);
+});
+
+test("knows if the saved audit is the one that runs", () => {
+  const storage = memoryStorage();
+  assert.equal(isSavedAuditRunning(storage), false);
+  saveAuditId("abc", storage);
+  assert.equal(isSavedAuditRunning(storage), false);
+  // The results of the saved audit stay correct while a different audit runs.
+  saveRunningAuditId("new", storage);
+  assert.equal(isSavedAuditRunning(storage), false);
+  saveRunningAuditId("abc", storage);
+  assert.equal(isSavedAuditRunning(storage), true);
 });

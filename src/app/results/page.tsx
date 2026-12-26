@@ -66,6 +66,8 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
     analysis.gasEmissionsTons,
     analysis.fuelMix ? "fuels" : "gas",
   );
+  // An audit with less than six months of bills has no weather model.
+  const hasModel = analysis.prism?.modeled_months.length !== 0;
   const fuelName = analysis.fuelMix ? "Fuels" : "Gas";
   const sourceEnergy = describeSourceEnergy(peer?.source_eui, peer?.source_median_eui);
   const reportHref = isDemo ? "/report?demo=1" : "/report";
@@ -117,11 +119,11 @@ function ResultsDashboard({ isDemo }: { isDemo: boolean }) {
             Energy use by month
           </h2>
           <p className="mb-5 mt-1 text-body">
-            {describeWeatherFit(analysis.prism?.cv_rmse, flaggedMonths.map((month) => month.month))}
+            {describeWeatherFit(analysis.prism?.cv_rmse, flaggedMonths.map((month) => month.month), hasModel)}
           </p>
           <MonthlyEnergyChart
             months={analysis.monthlyBreakdown}
-            baseload={analysis.estimatedBaseload}
+            baseload={hasModel ? analysis.estimatedBaseload : null}
             fuelName={fuelName}
           />
           <div className="mt-5 flex flex-wrap gap-x-8">

@@ -196,7 +196,7 @@ class SeparateBillTests(unittest.TestCase):
 
     def test_warns_about_a_missing_gas_bill(self):
         warnings = run_audit(self.split_bills()[:-1]).update_status.call_args.kwargs["warnings"]
-        self.assertTrue(any("no gas use for 2025-12" in warning for warning in warnings))
+        self.assertTrue(any("no gas use for December 2025" in warning for warning in warnings))
 
 
 class PartialYearTests(unittest.TestCase):

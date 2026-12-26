@@ -20,6 +20,7 @@ test("shows no emissions for older audits", () => {
 
 test("describes how well the weather model agrees with the bills", () => {
   assert.equal(describeWeatherFit(0.06, []), "The weather model agrees with the bills. The typical difference is 6%.");
+  assert.match(describeWeatherFit(null, [], false), /too few bills/);
   assert.match(describeWeatherFit(0.4, []), /40% different from the bills, so the heating and cooling results are less accurate/);
   assert.match(describeWeatherFit(0.06, ["2025-04"]), /^Look at April 2025\. .* In the other months, the weather model agrees/);
   assert.equal(describeWeatherFit(undefined, []), "The audit found no unusual months.");
