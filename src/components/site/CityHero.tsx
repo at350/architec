@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useRef } from "react";
 
-import { LossCounter } from "@/components/site/LossCounter";
 import { ThermalCity } from "@/components/site/ThermalCity";
-import { formatMoney } from "@/lib/format";
 
-export function CityHero({ yearlySavings }: { yearlySavings: number }) {
+export function CityHero() {
   const sectionRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -22,43 +20,39 @@ export function CityHero({ yearlySavings }: { yearlySavings: number }) {
           className="city-heading absolute inset-x-0 top-[5.25rem] px-5 text-center group-data-ready/city:text-transparent"
         >
           <span className="block">
-            <span data-word>Your</span> <span data-word>building</span>
+            <span data-word>Cut</span> <span data-word>your</span>
           </span>{" "}
           <span className="block">
-            <span data-word>leaks</span> <span data-word>money.</span>
+            <span data-word>utility</span> <span data-word>bills</span>
           </span>
         </h1>
 
         <div data-intro className="city-intro absolute inset-x-0 bottom-0">
-          <div className="mx-auto flex max-w-[80rem] flex-col gap-7 px-5 pb-8 sm:px-8 sm:pb-12 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="max-w-md text-lg leading-relaxed">
-                Upload your utility bills. Architec shows where the energy goes, and which repairs pay back first.
-              </p>
-              <div className="mt-6 flex flex-wrap gap-3">
-                <Link href="/audit" className="btn-primary">
-                  Start an audit
-                </Link>
-                <Link href="/results?demo=1" className="btn-secondary">
-                  See a sample audit
-                </Link>
-              </div>
+          <div className="mx-auto max-w-[80rem] px-5 pb-8 sm:px-8 sm:pb-12">
+            <p className="max-w-lg text-lg leading-relaxed [@media(max-height:38rem)]:text-base">
+              Architec is a free energy audit for commercial buildings. Upload a year of utility bills and get a list of
+              fixes, with what each one costs and how much it saves.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/audit" className="btn-primary">
+                Start an audit
+              </Link>
+              <Link href="/results?demo=1" className="btn-secondary">
+                See an example
+              </Link>
             </div>
-            <p className="max-w-xs leading-snug lg:text-right [@media(max-height:38rem)]:hidden">
-              <span className="figure mb-2 block text-4xl text-heat lg:text-5xl">
-                <LossCounter yearlyLoss={yearlySavings} />
-              </span>
-              lost by our sample building since you opened this page. That is {formatMoney(yearlySavings)} a year.
+            <p className="mt-5 text-white/80 [@media(max-height:38rem)]:hidden">
+              No account needed. PDFs and photos of bills both work.
             </p>
           </div>
         </div>
 
         <div className="city-message absolute inset-x-0 bottom-0">
           <div className="mx-auto max-w-[80rem] px-5 pb-16 sm:px-8 lg:pb-24">
-            <h2 className="display max-w-3xl">The same heat is in your bills.</h2>
+            <h2 className="display max-w-3xl">An energy audit without the site visit</h2>
             <p className="mt-5 max-w-lg text-lg leading-relaxed">
-              You do not need a thermal camera. Architec compares twelve months of bills with the weather and with similar
-              buildings.
+              Architec checks your bills against the local weather and buildings like yours, then points out where
+              you’re paying for energy you don’t need.
             </p>
           </div>
         </div>

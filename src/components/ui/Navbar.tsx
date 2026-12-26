@@ -26,7 +26,7 @@ export function Navbar() {
 
         <nav aria-label="Main" className="flex items-center gap-5 sm:gap-7">
           <Link href="/results?demo=1" className="hidden hover:underline hover:underline-offset-4 sm:block">
-            Sample audit
+            Example audit
           </Link>
           {showResults && (
             <Link href="/results" className="whitespace-nowrap hover:underline hover:underline-offset-4">

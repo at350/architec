@@ -14,20 +14,20 @@ const REPOSITORY_URL = "https://github.com/at350/architec";
 
 const steps = [
   {
-    title: "Find your building",
-    text: "Type the address. Architec uses it to get the local weather and the correct climate zone.",
+    title: "Enter the address",
+    text: "We use it to pull local weather and find the right climate zone.",
   },
   {
-    title: "Describe it",
-    text: "Give the floor area, the year of construction, the opening hours, and the type of heating and cooling. An estimate is fine.",
+    title: "Tell us about the building",
+    text: "Size, age, opening hours, and how it’s heated and cooled. If you don’t know something, a rough guess is fine.",
   },
   {
-    title: "Add your bills",
-    text: "Upload electricity and gas bills as PDF files or photos. Twelve months give the best result, but you can start with fewer.",
+    title: "Upload your bills",
+    text: "Electric, gas, oil, propane or steam. A full year works best, but you can start with fewer months.",
   },
   {
-    title: "Read the results",
-    text: "You get the monthly energy use, a comparison with similar buildings, a ranked list of upgrades, and a report that you can save as a PDF.",
+    title: "Get your results",
+    text: "See what’s driving your costs, how you compare, and what to fix first. Save the report as a PDF to share with your team or a contractor.",
   },
 ];
 
@@ -35,50 +35,52 @@ const questions = [
   {
     question: "Does this replace an energy engineer?",
     answer:
-      "No. This is a screening audit. It uses bills, weather, and survey data from similar buildings, and nobody visits the site. Use it to decide where to look first, then get a quote or a site inspection before you spend money.",
+      "No. Nobody visits your building, so treat the numbers as estimates. Architec helps you decide what’s worth looking into. Before you spend real money, get a quote or have an engineer take a look.",
   },
   {
-    question: "Where does the comparison data come from?",
+    question: "What are you comparing my building to?",
     answer:
-      "From the 2018 Commercial Buildings Energy Consumption Survey (CBECS) of the U.S. Energy Information Administration. Architec picks buildings with a similar use, size, and climate.",
+      "Real buildings of the same type, in a similar climate, from the U.S. Energy Information Administration’s 2018 survey of commercial buildings (CBECS).",
   },
   {
-    question: "Which buildings does it work for?",
+    question: "What kinds of buildings does it work for?",
     answer:
-      "Commercial and institutional buildings in the United States: offices, schools, laboratories, shops, hospitals, warehouses, and apartment buildings.",
+      "Commercial and institutional buildings in the U.S., including offices, schools, labs, stores, hospitals, warehouses and apartment buildings. It isn’t built for single-family homes.",
   },
   {
-    question: "What does it cost?",
-    answer: "Nothing. Architec is free, and the source code is public.",
+    question: "Is it really free?",
+    answer: "Yes. Architec is an open-source project, and you can read all of the code on GitHub.",
   },
 ];
 
 export default function Home() {
   const { analysis, peer, recommendations } = SAMPLE_AUDIT;
-  const yearlySavings = recommendations.reduce((sum, item) => sum + item.estimated_savings_usd, 0);
   const flaggedMonths = analysis.monthlyBreakdown.filter((month) => month.isAnomaly);
   const timesTypical = (analysis.siteEUI / peer.median_eui).toFixed(1);
 
   return (
     <main>
-      <CityHero yearlySavings={yearlySavings} />
-      <UpgradeStory recommendations={recommendations} />
+      <CityHero />
+      <UpgradeStory recommendations={recommendations} yearlyCost={analysis.totalCost} />
 
       <section className="bg-surface">
         <div className="mx-auto max-w-[80rem] px-5 py-20 sm:px-8 lg:py-28">
-          <h2 className="title max-w-3xl">Twelve bills show what one bill hides.</h2>
+          <h2 className="title max-w-3xl">See what’s behind each bill</h2>
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-body">
+            Architec separates the energy that goes to heating and cooling from the energy your building uses no matter
+            what. This is the same example building, month by month.
+          </p>
           <div className="mt-12 grid gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <MonthlyEnergyChart months={analysis.monthlyBreakdown} baseload={analysis.estimatedBaseload} />
             <div className="space-y-9">
               <Note figure={`${Math.round(analysis.baseloadPercent)}%`}>
-                of the energy is always on. It does not change with the weather, so schedules and controls are the
-                first thing to examine.
+                of the energy is used all year, whatever the weather. Some of that is normal. Some is equipment running
+                when nobody is there.
               </Note>
               <Note figure={flaggedMonths.map((month) => formatMonth(month.month, true).split(" ")[0]).join(" and ")}>
-                used an amount of energy that the weather does not explain. The audit flags this, so you can look for a
-                fault or a billing error.
+                don’t match the weather. It could be a broken control or a billing mistake, so they’re worth checking.
               </Note>
-              <Note figure={formatMoney(analysis.totalCost)}>is the energy cost of this sample building for one year.</Note>
+              <Note figure={formatMoney(analysis.totalCost)}>is what this building spent on energy that year.</Note>
             </div>
           </div>
         </div>
@@ -87,10 +89,10 @@ export default function Home() {
       <section>
         <div className="mx-auto grid max-w-[80rem] items-center gap-x-20 gap-y-10 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:py-28">
           <div>
-            <h2 className="title">Is that a lot? Ask the neighbors.</h2>
+            <h2 className="title">Find out if your building uses too much</h2>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-body">
-              Architec compares each building with surveyed buildings of the same type and climate. The sample building
-              uses {timesTypical} times the energy of a typical one.
+              We compare you with similar buildings in a similar climate. The example building uses {timesTypical} times
+              as much energy per square foot as a typical one, so there’s plenty to fix.
             </p>
           </div>
           <PeerComparison siteEUI={analysis.siteEUI} median={peer.median_eui} topQuartile={peer.top_quartile_eui} />
@@ -100,9 +102,9 @@ export default function Home() {
       <section id="how-it-works" className="bg-surface">
         <div className="mx-auto grid max-w-[80rem] gap-x-20 gap-y-12 px-5 py-20 sm:px-8 lg:grid-cols-[2fr_3fr] lg:py-28">
           <div>
-            <h2 className="title">How to do an audit</h2>
+            <h2 className="title">How it works</h2>
             <p className="mt-6 max-w-sm text-lg leading-relaxed text-body">
-              You do not need an account or an energy background. Get last year&apos;s bills before you start.
+              You don’t need to know anything about energy. Just have last year’s bills handy.
             </p>
           </div>
           <ol className="space-y-10">
@@ -123,7 +125,7 @@ export default function Home() {
 
       <section>
         <div className="mx-auto grid max-w-[80rem] gap-x-20 gap-y-10 px-5 py-20 sm:px-8 lg:grid-cols-[2fr_3fr] lg:py-28">
-          <h2 className="title">Questions</h2>
+          <h2 className="title">Common questions</h2>
           <div className="space-y-3">
             {questions.map((item) => (
               <details key={item.question} className="group panel">
@@ -142,7 +144,7 @@ export default function Home() {
 
       <section className="bg-heat text-ink">
         <div className="mx-auto flex max-w-[80rem] flex-wrap items-end justify-between gap-10 px-5 py-20 sm:px-8 lg:py-28">
-          <h2 className="display max-w-3xl">Start with last year&apos;s bills.</h2>
+          <h2 className="display max-w-3xl">Run a free audit on your building</h2>
           <Link href="/audit" className="btn-primary min-h-14 bg-ink px-7 text-lg text-white hover:bg-ink-raised">
             Start an audit
           </Link>
@@ -151,13 +153,13 @@ export default function Home() {
 
       <footer className="bg-ink text-white/75">
         <div className="mx-auto flex max-w-[80rem] flex-wrap justify-between gap-x-10 gap-y-4 px-5 py-10 sm:px-8">
-          <p>Architec. Free energy audits for buildings.</p>
+          <p>Architec. Free energy audits for commercial buildings.</p>
           <p className="flex gap-6">
             <Link href="/results?demo=1" className="text-link">
-              Sample audit
+              Example audit
             </Link>
             <a href={REPOSITORY_URL} className="text-link">
-              Source code
+              GitHub
             </a>
           </p>
         </div>
