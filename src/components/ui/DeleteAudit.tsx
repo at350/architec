@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { forgetFormDraft } from "@/lib/form-draft";
 import { forgetAuditId } from "@/lib/saved-audit";
 
 const FAILED = "The audit was not deleted. Try again in a few minutes.";
@@ -20,6 +21,7 @@ export function DeleteAudit({ auditId }: { auditId: string }) {
         throw new Error(`Status ${response.status}`);
       }
       forgetAuditId();
+      forgetFormDraft();
       // A full page load also removes the results from the memory of the page.
       window.location.assign("/results/deleted");
     } catch {

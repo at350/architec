@@ -36,6 +36,12 @@ export function MonthlyEnergyChart({ months, baseload, fuelName = "Gas" }: Props
   const amount = (kbtu: number) =>
     useMillions ? `${toMillion(kbtu)} million kBtu` : `${Math.round(kbtu).toLocaleString("en-US")} kBtu`;
 
+  // Without the year, two bars can have the same name.
+  const hasYears = new Set(months.map((month) => month.month.slice(0, 4))).size > 1;
+  const isJanuary = (index: number) => months[index]?.month.endsWith("-01") ?? false;
+  // The first year has no space if January follows immediately.
+  const showsYear = (index: number) => hasYears && (isJanuary(index) || (index === 0 && !isJanuary(1) && !isJanuary(2)));
+
   const rows = months.map((month) => {
     const base = baseload === null ? month.totalKbtu : Math.min(month.totalKbtu, baseload);
     return { ...month, base, weather: Math.max(month.totalKbtu - base, 0) };
@@ -114,10 +120,15 @@ export function MonthlyEnergyChart({ months, baseload, fuelName = "Gas" }: Props
 
         <div />
         <div className="mt-2 flex text-xs text-body" aria-hidden>
-          {rows.map((row) => (
+          {rows.map((row, index) => (
             <span key={row.month} className={`min-w-0 flex-1 text-center ${row.isAnomaly ? "font-semibold text-heat-text" : ""}`}>
               <span className="sm:hidden">{formatMonth(row.month).slice(0, 1)}</span>
               <span className="hidden sm:inline">{formatMonth(row.month)}</span>
+              {showsYear(index) && (
+                <span className="tabular mt-0.5 flex justify-center whitespace-nowrap font-normal text-muted">
+                  {row.month.slice(0, 4)}
+                </span>
+              )}
             </span>
           ))}
         </div>
